@@ -1,21 +1,28 @@
-# Octo-Arms
+# 🐙 Octo-Arms
 
-**One brain. Many arms.** A zero-dependency [MCP](https://modelcontextprotocol.io) server that gives an AI assistant a persistent memory and a set of pluggable tools, running on your own machine.
+[![CI](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml)
+![tests](https://img.shields.io/badge/tests-29%20passing-brightgreen)
+![license](https://img.shields.io/badge/license-MIT-blue)
+![node](https://img.shields.io/badge/node-%E2%89%A518.15-339933?logo=nodedotjs&logoColor=white)
+![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
+![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)
 
-- **Remembers across chats.** A small knowledge graph (events, projects, decisions, ideas, people, notes, connected by named links) stored in one JSON file you own.
-- **Arms are just files.** Drop a `.js` file into `arms/` and its tools appear. The included arms are `memory` and `host` (read-only machine status).
-- **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
-- **Safe by default.** Listens on `127.0.0.1`, requires a long secret, limits request size, and refuses to store anything that looks like a password or API key.
+**One brain. Many arms.** 🧠🐙 A zero-dependency [MCP](https://modelcontextprotocol.io) server that gives an AI assistant a persistent memory and a set of pluggable tools, running on your own machine.
 
-> Status: early (v0.1). It started as a private assistant used every day and was cleaned up for sharing. The memory arm and the server are covered by a smoke test (`npm test`).
+- 🧠 **Remembers across chats.** A small knowledge graph (events, projects, decisions, ideas, people, notes, connected by named links) stored in one JSON file you own.
+- 🐙 **Arms are just files.** Drop a `.js` file into `arms/` and its tools appear. The included arms are `memory` and `host` (read-only machine status).
+- 📦 **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
+- 🔒 **Safe by default.** Listens on `127.0.0.1`, requires a long secret, limits request size, and refuses to store anything that looks like a password or API key.
 
-## Quick start
+> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. The server, the arms, the approval gate and the setup script are covered by 29 tests (`npm test`).
+
+## 🚀 Quick start
 
 Needs Node 18.15 or newer. Nothing else to install.
 
 ```bash
-git clone <this repo>
-cd octo-arms
+git clone https://github.com/oomer583/octo-arms-mcp
+cd octo-arms-mcp
 npm run setup      # creates .env with two fresh random secrets (never overwrites an existing .env)
 node server.js
 ```
@@ -24,13 +31,13 @@ You should see `Octo-Arms ready on 127.0.0.1:3333 with 15 tools`.
 
 The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_SECRET>`. You can also send `Authorization: Bearer <OCTO_ARMS_SECRET>` to `/mcp`. Treat it like a password.
 
-### Connect an AI assistant
+### 🔌 Connect an AI assistant
 
 Use any MCP client that supports remote HTTP servers. If your client runs on another machine (for example a hosted chat app), the server has to be reachable from the internet, which needs a tunnel such as Cloudflare Tunnel, Tailscale Funnel or ngrok. Read **Security** below first.
 
 Then give the assistant the instructions in [`docs/memory-skill.md`](docs/memory-skill.md). They teach it *when* to look things up, *when* to write, and what never to store. The tools alone are not enough: without those rules the assistant will not know to use memory at the right moment.
 
-## Tools
+## 🛠️ Tools
 
 | Tool | What it does |
 |---|---|
@@ -51,13 +58,13 @@ Then give the assistant the instructions in [`docs/memory-skill.md`](docs/memory
 
 Node types: `event`, `project`, `decision`, `idea`, `person`, `note`. A title is up to 120 characters and a summary up to 1500; longer notes should be split into linked nodes.
 
-## Add an arm
+## 🐙 Add an arm
 
 Copy [`arms/_example.js`](arms/_example.js) to `arms/yourthing.js`, edit it, restart. Each tool has a `name`, a `description` (tell the model when to use it and what it must never do), an `inputSchema` and a `handler`. Set `OCTO_ARMS_ARMS=memory,host` to load only some arms.
 
 If an arm changes something in the world (sends, deletes, posts, restarts), enforce the safety rules in code, with a required `confirm` argument and an allow-list, instead of trusting the tool description alone.
 
-## Error diagnosis without an AI inside Octo-Arms
+## 🩺 Error diagnosis without an AI inside Octo-Arms
 
 `diagnose_error` and `diagnose_log` do not contain a model and do not guess. They do three plain things:
 
@@ -69,7 +76,7 @@ This only knows the errors in the table. Add an entry each time you meet a new o
 
 `diagnose_log` reads only `.log`, `.txt`, `.out` and `.err` files inside folders you list in `OCTO_ARMS_LOG_DIRS` (separated by `;` on Windows, `:` elsewhere). Paths outside those folders and symlinks that point out of them are refused. Octo-Arms cannot see the errors of other programs on its own; it sees what is pasted to it, its own arms, and those folders.
 
-## Watching videos
+## 🎬 Watching videos
 
 `video_watch` sends a video to a service you run (`OCTO_ARMS_VIDEO_SERVICE_URL`, optional `OCTO_ARMS_VIDEO_SERVICE_TOKEN`) and gives the assistant two things: a transcript with timestamps and one image holding 12 frames in a 4x3 grid, so it can follow what is on screen as well as what is said. The service contract is a single JSON request and response, described at the top of [`arms/video.js`](arms/video.js).
 
@@ -82,7 +89,7 @@ VIDEO_SERVICE_DIRS=/path/to/videos node examples/local-video-service.js
 
 Whatever else you connect behind that address is your responsibility, including the terms of any website it touches.
 
-## The tools folder
+## 🧰 The tools folder
 
 Octo-Arms keeps programs it manages in `<OCTO_ARMS_HOME>/tools` (default `~/.octo-arms/tools`) and starts them by full path. It never changes your system installation or PATH. Today it can manage Deno.
 
@@ -90,7 +97,7 @@ Octo-Arms keeps programs it manages in `<OCTO_ARMS_HOME>/tools` (default `~/.oct
 
 Other programs, including n8n, still use their own installation unless you point them at the Octo-Arms copy. Tested on Linux with real downloads; the Windows and macOS paths use the system `tar` and have not been tested.
 
-## Approval gate
+## ✅ Approval gate
 
 Arms that change things in the real world (sending, posting, deleting) must not rely on a sentence in the tool description. Octo-Arms enforces approval in code:
 
@@ -109,7 +116,7 @@ If `OCTO_ARMS_APPROVE_SECRET` is missing, or equal to `OCTO_ARMS_SECRET`, gated 
 
 The `webhook_send` arm posts one JSON event to `OCTO_ARMS_WEBHOOK_URL` (an n8n webhook, your own video agent, anything). The URL comes from configuration, never from the model.
 
-## Security
+## 🛡️ Security
 
 - Anyone who has your URL (or token) can read and write your memory. Treat `OCTO_ARMS_SECRET` like a password, and rotate it if it leaks (it also appears in tunnel and proxy logs when used in the URL path; prefer the Bearer header where your client allows it).
 - Keep the default `OCTO_ARMS_HOST=127.0.0.1`. Expose it only through a tunnel you control.
@@ -117,16 +124,16 @@ The `webhook_send` arm posts one JSON event to `OCTO_ARMS_WEBHOOK_URL` (an n8n w
 - The built-in secret filter is a safety net, not a guarantee. Do not ask the assistant to store credentials.
 - No arm in this repo runs shell commands built from tool arguments. Keep it that way in arms you write.
 
-## Tests
+## 🧪 Tests
 
 ```bash
 npm test
 ```
 
-## How this was made
+## 🤝 How this was made
 
 Built with help from Claude (Anthropic) for code review, hardening and documentation. Zero third-party libraries or services are used at runtime.
 
-## License
+## 📜 License
 
 MIT, see [LICENSE](LICENSE).
