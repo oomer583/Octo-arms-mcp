@@ -1,5 +1,5 @@
 'use strict';
-// Octopus: one brain, many arms. A zero-dependency MCP server (JSON-RPC over HTTP).
+// Octo-Arms: one brain, many arms. A zero-dependency MCP server (JSON-RPC over HTTP).
 // Each "arm" is a file in ./arms that exports { tools: [...] }.
 const http = require('http');
 const fs = require('fs');
@@ -9,7 +9,7 @@ const gate = require('./lib/gate');
 
 // Optional .env file next to this script (KEY=value lines). Real environment variables win.
 (function loadEnv() {
-  const file = process.env.OCTA_ARMS_ENV || path.join(__dirname, '.env');
+  const file = process.env.OCTO_ARMS_ENV || path.join(__dirname, '.env');
   if (!fs.existsSync(file)) return;
   for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
@@ -17,20 +17,20 @@ const gate = require('./lib/gate');
   }
 })();
 
-const SECRET = process.env.OCTA_ARMS_SECRET || '';
+const SECRET = process.env.OCTO_ARMS_SECRET || '';
 if (SECRET.length < 32) {
-  console.error('OCTA_ARMS_SECRET is missing or shorter than 32 characters.');
+  console.error('OCTO_ARMS_SECRET is missing or shorter than 32 characters.');
   console.error('Generate one with: node -e "console.log(require(\'crypto\').randomBytes(24).toString(\'hex\'))"');
   process.exit(1);
 }
-const PORT = Number(process.env.OCTA_ARMS_PORT) || 3333;
-const HOST = process.env.OCTA_ARMS_HOST || '127.0.0.1';
+const PORT = Number(process.env.OCTO_ARMS_PORT) || 3333;
+const HOST = process.env.OCTO_ARMS_HOST || '127.0.0.1';
 const MAX_BODY = 1024 * 1024; // 1 MB
 
 // ---------- load arms ----------
 function loadArms() {
   const dir = path.join(__dirname, 'arms');
-  const only = (process.env.OCTA_ARMS_ARMS || '').split(',').map(s => s.trim()).filter(Boolean);
+  const only = (process.env.OCTO_ARMS_ARMS || '').split(',').map(s => s.trim()).filter(Boolean);
   const tools = [];
   for (const file of fs.readdirSync(dir).sort()) {
     if (!file.endsWith('.js') || file.startsWith('_')) continue;
@@ -59,7 +59,7 @@ async function handle(msg) {
       return ok({
         protocolVersion: (msg.params && msg.params.protocolVersion) || '2025-06-18',
         capabilities: { tools: {} },
-        serverInfo: { name: 'octa-arms', version: '0.3.0' },
+        serverInfo: { name: 'octo-arms', version: '0.3.0' },
       });
     case 'ping':
       return ok({});
@@ -98,7 +98,7 @@ function authorized(req) {
 function approvalRoute(req) {
   const url = req.url.split('?')[0].replace(/\/+$/, '');
   return gate.enabled() && url.startsWith('/approve/') &&
-    same(url.slice(9), process.env.OCTA_ARMS_APPROVE_SECRET);
+    same(url.slice(9), process.env.OCTO_ARMS_APPROVE_SECRET);
 }
 
 async function approvalCall(body) {
@@ -146,7 +146,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log('Octopus ready on ' + HOST + ':' + PORT + ' with ' + TOOLS.length + ' tools');
+  console.log('Octo-Arms ready on ' + HOST + ':' + PORT + ' with ' + TOOLS.length + ' tools');
 });
 
 module.exports = { server };

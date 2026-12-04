@@ -9,7 +9,7 @@ const path = require('node:path');
 
 let toolbox;
 beforeEach(() => {
-  process.env.OCTA_ARMS_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'octa-arms-tb-'));
+  process.env.OCTO_ARMS_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'octo-arms-tb-'));
   delete require.cache[require.resolve('../lib/toolbox')];
   toolbox = require('../lib/toolbox');
 });

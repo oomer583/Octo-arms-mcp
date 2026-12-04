@@ -1,5 +1,5 @@
 {
-  "name": "octa-arms-mcp",
+  "name": "octo-arms-mcp",
   "version": "0.3.0",
   "description": "One brain, many arms: a zero-dependency MCP server with persistent graph memory and pluggable tools.",
   "main": "server.js",

@@ -13,7 +13,7 @@ const example = path.join(__dirname, '..', '.env.example');
 
 const [maj, min] = process.versions.node.split('.').map(Number);
 if (maj < 18 || (maj === 18 && min < 15)) {
-  console.error('Octopus needs Node 18.15 or newer. You have ' + process.versions.node + '. Install a newer Node from https://nodejs.org and run this again.');
+  console.error('Octo-Arms needs Node 18.15 or newer. You have ' + process.versions.node + '. Install a newer Node from https://nodejs.org and run this again.');
   process.exit(1);
 }
 
@@ -26,20 +26,20 @@ if (fs.existsSync(envFile)) {
 const secret = crypto.randomBytes(24).toString('hex');
 const approve = crypto.randomBytes(24).toString('hex');
 let text = fs.readFileSync(example, 'utf8');
-text = text.replace(/^OCTA_ARMS_SECRET=.*$/m, 'OCTA_ARMS_SECRET=' + secret)
-           .replace(/^OCTA_ARMS_APPROVE_SECRET=.*$/m, 'OCTA_ARMS_APPROVE_SECRET=' + approve);
+text = text.replace(/^OCTO_ARMS_SECRET=.*$/m, 'OCTO_ARMS_SECRET=' + secret)
+           .replace(/^OCTO_ARMS_APPROVE_SECRET=.*$/m, 'OCTO_ARMS_APPROVE_SECRET=' + approve);
 fs.mkdirSync(root, { recursive: true });
 fs.writeFileSync(envFile, text, { mode: 0o600 });
 
-const port = (text.match(/^OCTA_ARMS_PORT=(\d+)/m) || [])[1] || '3333';
+const port = (text.match(/^OCTO_ARMS_PORT=(\d+)/m) || [])[1] || '3333';
 console.log('Created ' + envFile);
 console.log('');
-console.log('1. Start Octopus:        node server.js');
+console.log('1. Start Octo-Arms:        node server.js');
 console.log('2. Your MCP address:     http://127.0.0.1:' + port + '/mcp/' + secret);
 console.log('   (Treat it like a password. Anyone with it can use your memory arm.)');
-console.log('3. Approving actions:    the second secret in .env, OCTA_ARMS_APPROVE_SECRET.');
+console.log('3. Approving actions:    the second secret in .env, OCTO_ARMS_APPROVE_SECRET.');
 console.log('   Never give it to the AI. See "Approval gate" in the README.');
 console.log('');
-console.log('Optional, in .env: OCTA_ARMS_LOG_DIRS (logs the diagnose tool may read),');
-console.log('OCTA_ARMS_WEBHOOK_URL (target of webhook_send).');
+console.log('Optional, in .env: OCTO_ARMS_LOG_DIRS (logs the diagnose tool may read),');
+console.log('OCTO_ARMS_WEBHOOK_URL (target of webhook_send).');
 console.log('Do not paste .env, either secret, or the MCP address into chats or issues.');

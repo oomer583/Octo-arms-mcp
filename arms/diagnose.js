@@ -1,8 +1,8 @@
 'use strict';
-// Error diagnosis WITHOUT an AI inside Octopus. It does three plain things:
+// Error diagnosis WITHOUT an AI inside Octo-Arms. It does three plain things:
 //   1. looks the error text up in a data file of known errors (knowledge/known-errors.json),
 //   2. checks the installed versions of a few allow-listed tools against the documented minimums,
-//   3. returns the evidence (redacted) so the AI that is already calling Octopus can reason about it.
+//   3. returns the evidence (redacted) so the AI that is already calling Octo-Arms can reason about it.
 // Read only. It never runs anything taken from the error text.
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +23,7 @@ const MAX_TAIL_BYTES = 200 * 1024;
 const LOG_EXT = new Set(['.log', '.txt', '.out', '.err']);
 
 function probe(name) {
-  if (name === 'node') return Promise.resolve({ installed: process.version.replace(/^v/, ''), source: 'octa-arms' });
+  if (name === 'node') return Promise.resolve({ installed: process.version.replace(/^v/, ''), source: 'octo-arms' });
   const p = PROBES[name];
   if (!p) return Promise.resolve({ installed: null, error: 'not probed' });
   const own = toolbox.toolBin(name);
@@ -31,7 +31,7 @@ function probe(name) {
     execFile(own || name, p.args, { timeout: 8000, windowsHide: true }, (err, out) => {
       if (err) return resolve({ installed: null, error: 'not found or not runnable' });
       const m = String(out).match(p.re);
-      resolve({ installed: m ? m[1] : null, source: own ? 'octa-arms-toolbox' : 'system' });
+      resolve({ installed: m ? m[1] : null, source: own ? 'octo-arms-toolbox' : 'system' });
     });
   });
 }
@@ -84,7 +84,7 @@ async function analyse(rawText) {
 
 // ---- log folders the human explicitly allowed ----
 function logDirs() {
-  return (process.env.OCTA_ARMS_LOG_DIRS || '').split(path.delimiter).map((s) => s.trim()).filter(Boolean)
+  return (process.env.OCTO_ARMS_LOG_DIRS || '').split(path.delimiter).map((s) => s.trim()).filter(Boolean)
     .map((d) => { try { return fs.realpathSync(d); } catch { return null; } }).filter(Boolean);
 }
 
@@ -141,11 +141,11 @@ const tools = [
   },
   {
     name: 'diagnose_log',
-    description: 'Read the end of a log file inside a folder the owner allowed (OCTA_ARMS_LOG_DIRS) and diagnose it. Call without "file" to list available logs. Read only. Cannot read anything outside the allowed folders.',
+    description: 'Read the end of a log file inside a folder the owner allowed (OCTO_ARMS_LOG_DIRS) and diagnose it. Call without "file" to list available logs. Read only. Cannot read anything outside the allowed folders.',
     inputSchema: { type: 'object', properties: { file: { type: 'string', description: 'Relative path from the list. Omit to list logs.' } } },
     handler: async ({ file }) => {
       const dirs = logDirs();
-      if (!dirs.length) throw new Error('No log folders are allowed. The owner must set OCTA_ARMS_LOG_DIRS.');
+      if (!dirs.length) throw new Error('No log folders are allowed. The owner must set OCTO_ARMS_LOG_DIRS.');
       if (!file) return JSON.stringify(listLogs(dirs).map(({ file: f, size, modified }) => ({ file: f, size, modified })), null, 2);
       const real = resolveLog(dirs, String(file));
       if (!real) throw new Error('That file is not available. Use the list; only .log, .txt, .out and .err files inside allowed folders can be read.');

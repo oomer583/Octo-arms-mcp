@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const TYPES = ['event', 'project', 'decision', 'idea', 'person', 'note'];
-const FILE = process.env.OCTA_ARMS_MEMORY_FILE || path.join(process.cwd(), 'data', 'memory.json');
+const FILE = process.env.OCTO_ARMS_MEMORY_FILE || path.join(process.cwd(), 'data', 'memory.json');
 
 let queue = Promise.resolve();
 

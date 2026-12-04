@@ -1,10 +1,10 @@
 'use strict';
-// "Watch" a video: sends it to a video service you run (OCTA_ARMS_VIDEO_SERVICE_URL) and returns a
+// "Watch" a video: sends it to a video service you run (OCTO_ARMS_VIDEO_SERVICE_URL) and returns a
 // timestamped transcript plus a 12-frame contact sheet the model can look at.
-// Octopus itself never fetches or downloads videos. What the service does is up to its owner;
+// Octo-Arms itself never fetches or downloads videos. What the service does is up to its owner;
 // examples/local-video-service.js is a ready one for video files on your own computer.
 //
-// Service contract: POST {"source": "..."} -> 200   (the field name can be changed with OCTA_ARMS_VIDEO_SERVICE_FIELD)
+// Service contract: POST {"source": "..."} -> 200   (the field name can be changed with OCTO_ARMS_VIDEO_SERVICE_FIELD)
 //   { "transcript": { "lang": "en", "content": [ { "offset": <milliseconds>, "text": "..." } ] },
 //     "collage": "<duration in seconds>\n<base64 JPEG, 4 columns x 3 rows>" }
 const FRAMES = 12;
@@ -15,13 +15,13 @@ const mmss = (ms) => {
 };
 
 async function watch(source) {
-  const url = process.env.OCTA_ARMS_VIDEO_SERVICE_URL || '';
-  if (!/^https?:\/\//.test(url)) throw new Error('OCTA_ARMS_VIDEO_SERVICE_URL is not set to an http(s) address.');
+  const url = process.env.OCTO_ARMS_VIDEO_SERVICE_URL || '';
+  if (!/^https?:\/\//.test(url)) throw new Error('OCTO_ARMS_VIDEO_SERVICE_URL is not set to an http(s) address.');
   if (typeof source !== 'string' || !source.trim() || source.length > 2000) throw new Error('source is required (2000 characters max).');
-  const field = process.env.OCTA_ARMS_VIDEO_SERVICE_FIELD || 'source';
-  if (!/^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(field)) throw new Error('OCTA_ARMS_VIDEO_SERVICE_FIELD must be a plain field name.');
+  const field = process.env.OCTO_ARMS_VIDEO_SERVICE_FIELD || 'source';
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(field)) throw new Error('OCTO_ARMS_VIDEO_SERVICE_FIELD must be a plain field name.');
   const headers = { 'Content-Type': 'application/json; charset=utf-8' };
-  if (process.env.OCTA_ARMS_VIDEO_SERVICE_TOKEN) headers.Authorization = 'Bearer ' + process.env.OCTA_ARMS_VIDEO_SERVICE_TOKEN;
+  if (process.env.OCTO_ARMS_VIDEO_SERVICE_TOKEN) headers.Authorization = 'Bearer ' + process.env.OCTO_ARMS_VIDEO_SERVICE_TOKEN;
   const r = await fetch(url, { method: 'POST', headers, redirect: 'error', body: JSON.stringify({ [field]: source }), signal: AbortSignal.timeout(300000) });
   const body = await r.text();
   if (!r.ok) throw new Error('Video service error: HTTP ' + r.status + ' ' + body.slice(0, 200));

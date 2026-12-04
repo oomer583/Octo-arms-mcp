@@ -5,13 +5,13 @@
     "match_any": ["fetch is not defined", "fetch is not a function", "AbortSignal.timeout is not a function"],
     "tools": ["node"],
     "requires": { "node": { "min": "18.15.0" } },
-    "cause": "Octopus uses the built-in fetch and AbortSignal.timeout, which older Node versions do not have. Octopus declares Node 18.15 as its minimum.",
+    "cause": "Octo-Arms uses the built-in fetch and AbortSignal.timeout, which older Node versions do not have. Octo-Arms declares Node 18.15 as its minimum.",
     "fix": [
       "Install a current Node.js LTS from nodejs.org.",
-      "Run node --version to confirm, then start Octopus again."
+      "Run node --version to confirm, then start Octo-Arms again."
     ],
     "source": "https://nodejs.org/api/globals.html#fetch",
-    "confidence": "The minimum is Octopus's own requirement. Which exact old version you have is shown in the version check."
+    "confidence": "The minimum is Octo-Arms's own requirement. Which exact old version you have is shown in the version check."
   },
   {
     "id": "ffmpeg-missing",
@@ -35,7 +35,7 @@
     "requires": {},
     "cause": "Another process is already listening on the port the program tried to open.",
     "fix": [
-      "Close the other process, or choose a different port (for Octopus: OCTA_ARMS_PORT).",
+      "Close the other process, or choose a different port (for Octo-Arms: OCTO_ARMS_PORT).",
       "A previous copy of the same program may still be running in the background."
     ],
     "source": "https://nodejs.org/api/errors.html",

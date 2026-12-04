@@ -63,7 +63,7 @@ function readSubtitles(video) {
 async function watch(video) {
   const dur = parseFloat(await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', video]));
   if (!(dur > 0)) throw new Error('Could not read the video length.');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'octa-arms-video-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'octo-arms-video-'));
   try {
     for (let i = 0; i < FRAMES; i++) {
       await run('ffmpeg', ['-y', '-loglevel', 'error', '-ss', (((i + 0.5) * dur) / FRAMES).toFixed(2), '-i', video,

@@ -9,7 +9,7 @@ const { spawnSync, spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0 && spawnSync('ffprobe', ['-version']).status === 0;
-const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'octa-arms-vid-'));
+const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'octo-arms-vid-'));
 const VIDS = path.join(DIR, 'videos');
 const SECRET = crypto.randomBytes(24).toString('hex');
 const PORT = 36000 + Math.floor(Math.random() * 900);
@@ -34,12 +34,12 @@ before(async () => {
   });
   await new Promise((r) => fake.listen(0, '127.0.0.1', r));
   child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, OCTA_ARMS_SECRET: SECRET, OCTA_ARMS_PORT: String(PORT), OCTA_ARMS_ENV: path.join(DIR, 'none'), OCTA_ARMS_HOME: path.join(DIR, 'h'),
-      OCTA_ARMS_MEMORY_FILE: path.join(DIR, 'm.json'), OCTA_ARMS_VIDEO_SERVICE_URL: 'http://127.0.0.1:' + fake.address().port + '/', OCTA_ARMS_VIDEO_SERVICE_TOKEN: 'tok123' },
+    env: { ...process.env, OCTO_ARMS_SECRET: SECRET, OCTO_ARMS_PORT: String(PORT), OCTO_ARMS_ENV: path.join(DIR, 'none'), OCTO_ARMS_HOME: path.join(DIR, 'h'),
+      OCTO_ARMS_MEMORY_FILE: path.join(DIR, 'm.json'), OCTO_ARMS_VIDEO_SERVICE_URL: 'http://127.0.0.1:' + fake.address().port + '/', OCTO_ARMS_VIDEO_SERVICE_TOKEN: 'tok123' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve, reject) => {
-    child.stdout.on('data', (d) => { if (String(d).includes('Octopus ready')) resolve(); });
+    child.stdout.on('data', (d) => { if (String(d).includes('Octo-Arms ready')) resolve(); });
     child.on('exit', (c) => reject(new Error('exit ' + c)));
     setTimeout(() => reject(new Error('timeout')), 5000);
   });
@@ -59,14 +59,14 @@ test('video_watch sends the source, formats the transcript and returns the conta
 test('video_watch can send the source under another field name', async () => {
   const arm = require('../arms/video.js');
   const before = seen.length;
-  process.env.OCTA_ARMS_VIDEO_SERVICE_URL = 'http://127.0.0.1:' + fake.address().port + '/';
-  process.env.OCTA_ARMS_VIDEO_SERVICE_FIELD = 'url';
+  process.env.OCTO_ARMS_VIDEO_SERVICE_URL = 'http://127.0.0.1:' + fake.address().port + '/';
+  process.env.OCTO_ARMS_VIDEO_SERVICE_FIELD = 'url';
   try {
     await arm.tools[0].handler({ source: 'clip.mp4' });
     assert.deepStrictEqual(seen[before].body, { url: 'clip.mp4' });
-    process.env.OCTA_ARMS_VIDEO_SERVICE_FIELD = 'bad field!';
+    process.env.OCTO_ARMS_VIDEO_SERVICE_FIELD = 'bad field!';
     await assert.rejects(arm.tools[0].handler({ source: 'clip.mp4' }), /plain field name/);
-  } finally { delete process.env.OCTA_ARMS_VIDEO_SERVICE_FIELD; delete process.env.OCTA_ARMS_VIDEO_SERVICE_URL; }
+  } finally { delete process.env.OCTO_ARMS_VIDEO_SERVICE_FIELD; delete process.env.OCTO_ARMS_VIDEO_SERVICE_URL; }
 });
 
 test('video_watch validates input', async () => {

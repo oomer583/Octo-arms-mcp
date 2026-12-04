@@ -1,6 +1,6 @@
 # Memory instructions for the assistant
 
-Paste this into your assistant's custom instructions, project instructions or skill. Octopus gives the assistant the tools; this tells it how to use them.
+Paste this into your assistant's custom instructions, project instructions or skill. Octo-Arms gives the assistant the tools; this tells it how to use them.
 
 ---
 

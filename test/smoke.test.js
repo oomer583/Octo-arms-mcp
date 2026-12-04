@@ -10,7 +10,7 @@ const http = require('node:http');
 
 const SECRET = crypto.randomBytes(24).toString('hex');
 const PORT = 34000 + Math.floor(Math.random() * 1000);
-const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'octa-arms-'));
+const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'octo-arms-'));
 const LOGS = path.join(DIR, 'logs');
 const OUTSIDE = path.join(DIR, 'outside.log');
 fs.mkdirSync(LOGS);
@@ -41,11 +41,11 @@ before(async () => {
   });
   await new Promise((r) => receiver.listen(0, '127.0.0.1', r));
   child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, OCTA_ARMS_SECRET: SECRET, OCTA_ARMS_PORT: String(PORT), OCTA_ARMS_APPROVE_SECRET: APPROVE, OCTA_ARMS_LOG_DIRS: LOGS, OCTA_ARMS_HOME: path.join(DIR, 'home'), OCTA_ARMS_WEBHOOK_URL: 'http://127.0.0.1:' + receiver.address().port + '/hook', OCTA_ARMS_MEMORY_FILE: path.join(DIR, 'memory.json'), OCTA_ARMS_ENV: path.join(DIR, 'none.env') },
+    env: { ...process.env, OCTO_ARMS_SECRET: SECRET, OCTO_ARMS_PORT: String(PORT), OCTO_ARMS_APPROVE_SECRET: APPROVE, OCTO_ARMS_LOG_DIRS: LOGS, OCTO_ARMS_HOME: path.join(DIR, 'home'), OCTO_ARMS_WEBHOOK_URL: 'http://127.0.0.1:' + receiver.address().port + '/hook', OCTO_ARMS_MEMORY_FILE: path.join(DIR, 'memory.json'), OCTO_ARMS_ENV: path.join(DIR, 'none.env') },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve, reject) => {
-    child.stdout.on('data', (d) => { if (String(d).includes('Octopus ready')) resolve(); });
+    child.stdout.on('data', (d) => { if (String(d).includes('Octo-Arms ready')) resolve(); });
     child.on('exit', (c) => reject(new Error('server exited early: ' + c)));
     setTimeout(() => reject(new Error('server did not start')), 5000);
   });
@@ -73,7 +73,7 @@ test('accepts a Bearer header on /mcp', async () => {
 
 test('initialize and tools/list', async () => {
   const init = await rpc('initialize', {});
-  assert.strictEqual(init.body.result.serverInfo.name, 'octa-arms');
+  assert.strictEqual(init.body.result.serverInfo.name, 'octo-arms');
   const list = await rpc('tools/list', {});
   const names = list.body.result.tools.map(t => t.name).sort();
   assert.deepStrictEqual(names, ['approval_status', 'diagnose_error', 'diagnose_log', 'host_status', 'memory_delete', 'memory_get', 'memory_link', 'memory_save', 'memory_search', 'memory_update', 'toolbox_rollback', 'toolbox_status', 'toolbox_update', 'video_watch', 'webhook_send']);
@@ -121,7 +121,7 @@ test('memory validates input', async () => {
 test('host_status returns a report', async () => {
   const r = await call('host_status', {});
   assert.match(text(r), /CPU: \d+%/);
-  assert.match(text(r), /Octopus: running/);
+  assert.match(text(r), /Octo-Arms: running/);
 });
 
 test('unknown tool and unknown method are handled', async () => {
