@@ -1,0 +1,22 @@
+{
+  "name": "octa-arms-mcp",
+  "version": "0.3.0",
+  "description": "One brain, many arms: a zero-dependency MCP server with persistent graph memory and pluggable tools.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/smoke.test.js test/toolbox.test.js test/setup.test.js test/video.test.js",
+    "setup": "node scripts/setup.js"
+  },
+  "engines": {
+    "node": ">=18.15"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "memory",
+    "knowledge-graph",
+    "ai-assistant"
+  ],
+  "license": "MIT"
+}

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "node-too-old",
+    "title": "Node.js is too old for this program",
+    "match_any": ["fetch is not defined", "fetch is not a function", "AbortSignal.timeout is not a function"],
+    "tools": ["node"],
+    "requires": { "node": { "min": "18.15.0" } },
+    "cause": "Octa-Arms uses the built-in fetch and AbortSignal.timeout, which older Node versions do not have. Octa-Arms declares Node 18.15 as its minimum.",
+    "fix": [
+      "Install a current Node.js LTS from nodejs.org.",
+      "Run node --version to confirm, then start Octa-Arms again."
+    ],
+    "source": "https://nodejs.org/api/globals.html#fetch",
+    "confidence": "The minimum is Octa-Arms's own requirement. Which exact old version you have is shown in the version check."
+  },
+  {
+    "id": "ffmpeg-missing",
+    "title": "ffmpeg is not installed or not on the PATH",
+    "match_any": ["spawn ffmpeg ENOENT", "spawn ffprobe ENOENT", "ffmpeg: command not found", "'ffmpeg' is not recognized"],
+    "tools": ["ffmpeg"],
+    "requires": {},
+    "cause": "The program tried to start ffmpeg (or ffprobe) and the system could not find it.",
+    "fix": [
+      "Install ffmpeg (see the download page) and make sure it is on your PATH.",
+      "Open a new terminal and run ffmpeg -version to check, then try again."
+    ],
+    "source": "https://ffmpeg.org/download.html",
+    "confidence": "Standard behaviour when an executable cannot be found."
+  },
+  {
+    "id": "node-eaddrinuse",
+    "title": "Port already in use",
+    "match_any": ["EADDRINUSE"],
+    "tools": [],
+    "requires": {},
+    "cause": "Another process is already listening on the port the program tried to open.",
+    "fix": [
+      "Close the other process, or choose a different port (for Octa-Arms: OCTA_ARMS_PORT).",
+      "A previous copy of the same program may still be running in the background."
+    ],
+    "source": "https://nodejs.org/api/errors.html",
+    "confidence": "Standard Node.js behaviour."
+  }
+]

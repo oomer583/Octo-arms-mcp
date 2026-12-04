@@ -1,0 +1,152 @@
+'use strict';
+// Octa-Arms: one brain, many arms. A zero-dependency MCP server (JSON-RPC over HTTP).
+// Each "arm" is a file in ./arms that exports { tools: [...] }.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const gate = require('./lib/gate');
+
+// Optional .env file next to this script (KEY=value lines). Real environment variables win.
+(function loadEnv() {
+  const file = process.env.OCTA_ARMS_ENV || path.join(__dirname, '.env');
+  if (!fs.existsSync(file)) return;
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2];
+  }
+})();
+
+const SECRET = process.env.OCTA_ARMS_SECRET || '';
+if (SECRET.length < 32) {
+  console.error('OCTA_ARMS_SECRET is missing or shorter than 32 characters.');
+  console.error('Generate one with: node -e "console.log(require(\'crypto\').randomBytes(24).toString(\'hex\'))"');
+  process.exit(1);
+}
+const PORT = Number(process.env.OCTA_ARMS_PORT) || 3333;
+const HOST = process.env.OCTA_ARMS_HOST || '127.0.0.1';
+const MAX_BODY = 1024 * 1024; // 1 MB
+
+// ---------- load arms ----------
+function loadArms() {
+  const dir = path.join(__dirname, 'arms');
+  const only = (process.env.OCTA_ARMS_ARMS || '').split(',').map(s => s.trim()).filter(Boolean);
+  const tools = [];
+  for (const file of fs.readdirSync(dir).sort()) {
+    if (!file.endsWith('.js') || file.startsWith('_')) continue;
+    const name = file.slice(0, -3);
+    if (only.length && !only.includes(name)) continue;
+    const arm = require(path.join(dir, file));
+    for (const t of arm.tools || []) tools.push(t);
+  }
+  const seen = new Set();
+  for (const t of tools) {
+    if (seen.has(t.name)) throw new Error('Duplicate tool name: ' + t.name);
+    seen.add(t.name);
+  }
+  return tools;
+}
+const TOOLS = loadArms();
+const BY_NAME = new Map(TOOLS.map(t => [t.name, t]));
+
+const asContent = (r) => (Array.isArray(r) ? r : [{ type: 'text', text: String(r) }]);
+
+async function handle(msg) {
+  if (!msg || msg.id === undefined) return null; // notifications get no reply
+  const ok = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
+  switch (msg.method) {
+    case 'initialize':
+      return ok({
+        protocolVersion: (msg.params && msg.params.protocolVersion) || '2025-06-18',
+        capabilities: { tools: {} },
+        serverInfo: { name: 'octa-arms', version: '0.3.0' },
+      });
+    case 'ping':
+      return ok({});
+    case 'tools/list':
+      return ok({ tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+    case 'tools/call': {
+      const p = msg.params || {};
+      const tool = BY_NAME.get(p.name);
+      if (!tool) return ok({ content: asContent('Error: unknown tool ' + p.name), isError: true });
+      try {
+        return ok({ content: asContent(await tool.handler(p.arguments || {})) });
+      } catch (e) {
+        return ok({ content: asContent('Error: ' + e.message), isError: true });
+      }
+    }
+    default:
+      return { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Unknown method: ' + msg.method } };
+  }
+}
+
+// ---------- auth ----------
+const digest = (s) => crypto.createHash('sha256').update(String(s)).digest();
+const same = (a, b) => crypto.timingSafeEqual(digest(a), digest(b));
+
+function authorized(req) {
+  const url = req.url.split('?')[0].replace(/\/+$/, '');
+  if (url.startsWith('/mcp/') && same(url.slice(5), SECRET)) return true; // secret in the path
+  if (url === '/mcp') {                                                    // or a Bearer header
+    const h = req.headers.authorization || '';
+    return h.startsWith('Bearer ') && same(h.slice(7), SECRET);
+  }
+  return false;
+}
+
+// The human-only approval channel. Different secret from the model's, never listed as a tool.
+function approvalRoute(req) {
+  const url = req.url.split('?')[0].replace(/\/+$/, '');
+  return gate.enabled() && url.startsWith('/approve/') &&
+    same(url.slice(9), process.env.OCTA_ARMS_APPROVE_SECRET);
+}
+
+async function approvalCall(body) {
+  const { action, id } = JSON.parse(body);
+  if (action === 'list') return { ok: true, pending: gate.list() };
+  if (action === 'approve' || action === 'deny') return gate.decide(id, action === 'approve');
+  return { ok: false, error: 'action must be list, approve or deny' };
+}
+
+const server = http.createServer((req, res) => {
+  const isApproval = approvalRoute(req);
+  if (!isApproval && !authorized(req)) { res.writeHead(404); return res.end(); }
+  if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); return res.end(); }
+  let body = '';
+  let size = 0;
+  req.on('data', (c) => {
+    size += c.length;
+    if (size > MAX_BODY) { res.writeHead(413); res.end(); req.destroy(); return; }
+    body += c;
+  });
+  req.on('end', async () => {
+    if (res.writableEnded) return;
+    if (isApproval) {
+      try {
+        const out = await approvalCall(body);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify(out));
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, error: 'Invalid JSON' }));
+      }
+    }
+    try {
+      const incoming = JSON.parse(body);
+      const list = Array.isArray(incoming) ? incoming : [incoming];
+      const replies = (await Promise.all(list.map(handle))).filter(Boolean);
+      if (!replies.length) { res.writeHead(202); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(Array.isArray(incoming) ? replies : replies[0]));
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Invalid JSON' } }));
+    }
+  });
+});
+
+server.listen(PORT, HOST, () => {
+  console.log('Octa-Arms ready on ' + HOST + ':' + PORT + ' with ' + TOOLS.length + ' tools');
+});
+
+module.exports = { server };

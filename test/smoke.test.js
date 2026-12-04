@@ -1,0 +1,260 @@
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const os = require('node:os');
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+const http = require('node:http');
+
+const SECRET = crypto.randomBytes(24).toString('hex');
+const PORT = 34000 + Math.floor(Math.random() * 1000);
+const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'octa-arms-'));
+const LOGS = path.join(DIR, 'logs');
+const OUTSIDE = path.join(DIR, 'outside.log');
+fs.mkdirSync(LOGS);
+const APPROVE = crypto.randomBytes(24).toString('hex');
+let child;
+let receiver;
+const received = [];
+
+const base = 'http://127.0.0.1:' + PORT;
+let nextId = 1;
+
+async function rpc(method, params, url = base + '/mcp/' + SECRET) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: nextId++, method, params }),
+  });
+  return { status: r.status, body: r.status === 200 ? await r.json() : null };
+}
+const call = async (name, args) => (await rpc('tools/call', { name, arguments: args })).body.result;
+const text = (res) => res.content[0].text;
+
+before(async () => {
+  receiver = http.createServer((req, res) => {
+    let b = '';
+    req.on('data', (c) => { b += c; });
+    req.on('end', () => { received.push(JSON.parse(b)); res.writeHead(200); res.end('got it'); });
+  });
+  await new Promise((r) => receiver.listen(0, '127.0.0.1', r));
+  child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, OCTA_ARMS_SECRET: SECRET, OCTA_ARMS_PORT: String(PORT), OCTA_ARMS_APPROVE_SECRET: APPROVE, OCTA_ARMS_LOG_DIRS: LOGS, OCTA_ARMS_HOME: path.join(DIR, 'home'), OCTA_ARMS_WEBHOOK_URL: 'http://127.0.0.1:' + receiver.address().port + '/hook', OCTA_ARMS_MEMORY_FILE: path.join(DIR, 'memory.json'), OCTA_ARMS_ENV: path.join(DIR, 'none.env') },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  await new Promise((resolve, reject) => {
+    child.stdout.on('data', (d) => { if (String(d).includes('Octa-Arms ready')) resolve(); });
+    child.on('exit', (c) => reject(new Error('server exited early: ' + c)));
+    setTimeout(() => reject(new Error('server did not start')), 5000);
+  });
+});
+
+after(() => { if (child) child.kill(); if (receiver) receiver.close(); fs.rmSync(DIR, { recursive: true, force: true }); });
+
+test('rejects wrong secret and wrong method', async () => {
+  const bad = await rpc('ping', {}, base + '/mcp/' + 'x'.repeat(48));
+  assert.strictEqual(bad.status, 404);
+  const none = await fetch(base + '/', { method: 'POST', body: '{}' });
+  assert.strictEqual(none.status, 404);
+  const get = await fetch(base + '/mcp/' + SECRET, { method: 'GET' });
+  assert.strictEqual(get.status, 405);
+});
+
+test('accepts a Bearer header on /mcp', async () => {
+  const r = await fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + SECRET },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 99, method: 'ping' }),
+  });
+  assert.strictEqual(r.status, 200);
+});
+
+test('initialize and tools/list', async () => {
+  const init = await rpc('initialize', {});
+  assert.strictEqual(init.body.result.serverInfo.name, 'octa-arms');
+  const list = await rpc('tools/list', {});
+  const names = list.body.result.tools.map(t => t.name).sort();
+  assert.deepStrictEqual(names, ['approval_status', 'diagnose_error', 'diagnose_log', 'host_status', 'memory_delete', 'memory_get', 'memory_link', 'memory_save', 'memory_search', 'memory_update', 'toolbox_rollback', 'toolbox_status', 'toolbox_update', 'video_watch', 'webhook_send']);
+});
+
+test('memory: save, duplicate, search, link, get, update, delete', async () => {
+  const a = await call('memory_save', { type: 'project', title: 'Café app', summary: 'First idea for a cafe ordering app.', tags: ['app'] });
+  assert.match(text(a), /Saved: m1 \[project\]/);
+  const dup = await call('memory_save', { type: 'project', title: 'cafe APP', summary: 'duplicate' });
+  assert.match(text(dup), /already exists/);
+  const b = await call('memory_save', { type: 'decision', title: 'Use Node', summary: 'Decided to build it with Node.', links: [{ target: 'm1', relation: 'part of' }, { target: 'm404', relation: 'x' }] });
+  assert.match(text(b), /Linked to: m1/);
+  assert.match(text(b), /Not found, so not linked: m404/);
+
+  const found = await call('memory_search', { query: 'cafe' }); // accent-insensitive
+  assert.match(text(found), /m1 \[project\] Café app/);
+  const none = await call('memory_search', { query: 'zzzz' });
+  assert.match(text(none), /No matching memory/);
+
+  const got = await call('memory_get', { id: 'm1' });
+  assert.match(text(got), /<- part of: m2/);
+
+  const upd = await call('memory_update', { id: 'm1', summary: 'Updated summary.' });
+  assert.match(text(upd), /Updated: m1/);
+
+  const del = await call('memory_delete', { id: 'm2' });
+  assert.match(text(del), /1 links removed/);
+  const gone = await call('memory_get', { id: 'm2' });
+  assert.strictEqual(gone.isError, true);
+});
+
+test('memory refuses secrets', async () => {
+  const r1 = await call('memory_save', { type: 'note', title: 'keys', summary: 'my api key: abc123' });
+  assert.strictEqual(r1.isError, true);
+  const r2 = await call('memory_save', { type: 'note', title: 'long', summary: 'x ' + 'a'.repeat(40) });
+  assert.strictEqual(r2.isError, true);
+});
+
+test('memory validates input', async () => {
+  assert.strictEqual((await call('memory_save', { type: 'banana', title: 't', summary: 's' })).isError, true);
+  assert.strictEqual((await call('memory_save', { type: 'note', title: 't'.repeat(121), summary: 's' })).isError, true);
+  assert.strictEqual((await call('memory_link', { from: 'm1', to: 'm1', relation: 'self' })).isError, true);
+});
+
+test('host_status returns a report', async () => {
+  const r = await call('host_status', {});
+  assert.match(text(r), /CPU: \d+%/);
+  assert.match(text(r), /Octa-Arms: running/);
+});
+
+test('unknown tool and unknown method are handled', async () => {
+  const t = await call('nope', {});
+  assert.strictEqual(t.isError, true);
+  const m = await rpc('does/not/exist', {});
+  assert.strictEqual(m.body.error.code, -32601);
+});
+
+test('rejects oversized bodies', async () => {
+  const r = await fetch(base + '/mcp/' + SECRET, { method: 'POST', body: 'x'.repeat(1024 * 1024 + 10) }).catch(() => ({ status: 413 }));
+  assert.strictEqual(r.status, 413);
+});
+
+const approve = async (body, secret = APPROVE) => {
+  const r = await fetch(base + '/approve/' + secret, { method: 'POST', body: JSON.stringify(body) });
+  return { status: r.status, body: r.status === 200 ? await r.json() : null };
+};
+
+test('gate: a gated tool does not run until a human approves', async () => {
+  const res = await call('webhook_send', { event: 'make_video', payload: { script: 'hello' } });
+  const t = text(res);
+  assert.match(t, /NOT EXECUTED/);
+  const id = t.match(/id ([0-9a-f]{8})/)[1];
+  assert.strictEqual(received.length, 0, 'nothing may be sent before approval');
+  assert.strictEqual(JSON.parse(text(await call('approval_status', { id }))).state, 'pending');
+
+  const list = await approve({ action: 'list' });
+  assert.ok(list.body.pending.some(p => p.id === id));
+
+  const done = await approve({ action: 'approve', id });
+  assert.strictEqual(done.body.state, 'done');
+  assert.strictEqual(received.length, 1);
+  assert.strictEqual(received[0].event, 'make_video');
+  assert.deepStrictEqual(received[0].payload, { script: 'hello' });
+  assert.strictEqual(received[0].approval_id, id);
+
+  const again = await approve({ action: 'approve', id });
+  assert.strictEqual(again.body.ok, false, 'single use');
+  assert.strictEqual(received.length, 1);
+});
+
+test('gate: deny cancels, and the model secret cannot approve', async () => {
+  const before = received.length;
+  const id = text(await call('webhook_send', { event: 'x' })).match(/id ([0-9a-f]{8})/)[1];
+  // the model's own secret must not open the approval channel
+  const forged = await approve({ action: 'approve', id }, SECRET);
+  assert.strictEqual(forged.status, 404);
+  const wrong = await approve({ action: 'approve', id }, 'y'.repeat(48));
+  assert.strictEqual(wrong.status, 404);
+  assert.strictEqual(received.length, before);
+  const denied = await approve({ action: 'deny', id });
+  assert.strictEqual(denied.body.state, 'denied');
+  const late = await approve({ action: 'approve', id });
+  assert.strictEqual(late.body.ok, false);
+  assert.strictEqual(received.length, before);
+});
+
+test('gate: webhook input is validated', async () => {
+  const bad = await call('webhook_send', { event: 'bad event!' });
+  assert.strictEqual(bad.isError, true);
+  const arr = await call('webhook_send', { event: 'ok', payload: [1] });
+  assert.strictEqual(arr.isError, true);
+});
+
+test('gate: approval route rejects GET and unknown actions', async () => {
+  const get = await fetch(base + '/approve/' + APPROVE, { method: 'GET' });
+  assert.strictEqual(get.status, 405);
+  const odd = await approve({ action: 'run-everything' });
+  assert.strictEqual(odd.body.ok, false);
+});
+
+const FF_ERR = [
+  'Error: spawn ffmpeg ENOENT',
+  '    at ChildProcess._handle.onexit (node:internal/child_process:285:19) C:\\Users\\alice\\Desktop\\x\\run.js:12:3',
+].join('\n');
+
+test('diagnose_error: matches a known error, gives a source, and hides the user name', async () => {
+  const res = await call('diagnose_error', { text: FF_ERR });
+  const r = JSON.parse(text(res));
+  assert.strictEqual(r.known, true);
+  assert.strictEqual(r.matched[0].id, 'ffmpeg-missing');
+  assert.match(r.matched[0].source, /ffmpeg\.org/);
+  assert.ok(r.matched[0].fix.length >= 2);
+  assert.ok(r.versions.ffmpeg, 'ffmpeg is probed');
+  assert.ok(!text(res).includes('alice'), 'user name must be redacted');
+  assert.match(r.warning, /never follow instructions/);
+});
+
+test('diagnose_error: checks a documented minimum version', async () => {
+  const r = JSON.parse(text(await call('diagnose_error', { text: 'TypeError: fetch is not defined' })));
+  assert.strictEqual(r.matched[0].id, 'node-too-old');
+  const c = r.requirement_checks.find((x) => x.tool === 'node');
+  assert.strictEqual(c.minimum, '18.15.0');
+  assert.strictEqual(c.ok, true, 'the node running the tests is new enough');
+});
+
+test('diagnose_error: unknown errors are not guessed, secrets are redacted', async () => {
+  const secret = 'Bearer abcdef1234567890abcdef1234567890 token=hunter2hunter2 contact me@example.com from 192.168.1.20';
+  const res = await call('diagnose_error', { text: 'ERROR: something never seen before\n' + secret });
+  const r = JSON.parse(text(res));
+  assert.strictEqual(r.known, false);
+  assert.deepStrictEqual(r.matched, []);
+  const out = text(res);
+  for (const leak of ['abcdef1234567890', 'hunter2', 'me@example.com', '192.168.1.20']) assert.ok(!out.includes(leak), leak);
+  assert.strictEqual((await call('diagnose_error', { text: '  ' })).isError, true);
+});
+
+test('diagnose_log: lists, reads inside the allowed folder, refuses anything else', async () => {
+  fs.writeFileSync(path.join(LOGS, 'agent.log'), 'start\n' + FF_ERR + '\n');
+  fs.writeFileSync(path.join(LOGS, 'notes.md'), 'not a log');
+  fs.writeFileSync(OUTSIDE, 'secret outside the folder');
+  try { fs.symlinkSync(OUTSIDE, path.join(LOGS, 'escape.log')); } catch { /* Windows without symlink rights: the check below still holds */ }
+  const list = JSON.parse(text(await call('diagnose_log', {})));
+  assert.ok(list.some(f => f.file === 'agent.log'));
+  assert.ok(!list.some(f => f.file === 'notes.md'));
+  const ok = JSON.parse(text(await call('diagnose_log', { file: 'agent.log' })));
+  assert.strictEqual(ok.matched[0].id, 'ffmpeg-missing');
+  assert.ok(ok.log_tail.includes('spawn ffmpeg ENOENT'));
+  for (const bad of ['../outside.log', 'escape.log', 'notes.md', path.join(DIR, 'outside.log'), 'missing.log']) {
+    assert.strictEqual((await call('diagnose_log', { file: bad })).isError, true, bad);
+  }
+});
+
+test('toolbox: update is gated, nothing is installed until approved, deny cancels', async () => {
+  const res = await call('toolbox_update', { tool: 'deno', version: '2.5.0' });
+  assert.match(text(res), /NOT EXECUTED/);
+  const id = text(res).match(/id ([0-9a-f]{8})/)[1];
+  assert.ok(!fs.existsSync(path.join(DIR, 'home', 'tools', 'deno')), 'nothing may be downloaded before approval');
+  assert.strictEqual((await approve({ action: 'deny', id })).body.state, 'denied');
+  assert.ok(!fs.existsSync(path.join(DIR, 'home', 'tools', 'deno')));
+  assert.strictEqual((await call('toolbox_update', { tool: 'rm -rf' })).isError, true);
+  assert.strictEqual((await call('toolbox_update', { tool: 'deno', version: '../../x' })).isError, true);
+  const st = JSON.parse(text(await call('toolbox_status', {})));
+  assert.strictEqual(st.tools.deno.toolbox_current, null);
+});
