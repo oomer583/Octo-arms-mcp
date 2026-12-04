@@ -1,8 +1,8 @@
 'use strict';
-// Error diagnosis WITHOUT an AI inside Octa-Arms. It does three plain things:
+// Error diagnosis WITHOUT an AI inside Octopus. It does three plain things:
 //   1. looks the error text up in a data file of known errors (knowledge/known-errors.json),
 //   2. checks the installed versions of a few allow-listed tools against the documented minimums,
-//   3. returns the evidence (redacted) so the AI that is already calling Octa-Arms can reason about it.
+//   3. returns the evidence (redacted) so the AI that is already calling Octopus can reason about it.
 // Read only. It never runs anything taken from the error text.
 const fs = require('fs');
 const path = require('path');

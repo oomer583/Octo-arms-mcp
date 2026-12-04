@@ -35,7 +35,7 @@ test('the generated .env is enough to start the server', async () => {
   });
   try {
     await new Promise((resolve, reject) => {
-      child.stdout.on('data', (d) => { if (String(d).includes('Octa-Arms ready')) resolve(); });
+      child.stdout.on('data', (d) => { if (String(d).includes('Octopus ready')) resolve(); });
       child.on('exit', (c) => reject(new Error('exited ' + c)));
       setTimeout(() => reject(new Error('timeout')), 5000);
     });

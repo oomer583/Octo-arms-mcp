@@ -1,5 +1,5 @@
 'use strict';
-// Octa-Arms's own tools folder (see lib/toolbox.js). Installing or switching versions changes
+// Octopus's own tools folder (see lib/toolbox.js). Installing or switching versions changes
 // the machine, so those tools are approval-gated: nothing happens until the human approves.
 const gate = require('../lib/gate');
 const toolbox = require('../lib/toolbox');
@@ -21,13 +21,13 @@ function probeSystem(name) {
 const tools = [
   {
     name: 'toolbox_status',
-    description: 'Show which tools Octa-Arms has in its own tools folder and which versions are installed on the system. Read only.',
+    description: 'Show which tools Octopus has in its own tools folder and which versions are installed on the system. Read only.',
     inputSchema: { type: 'object', properties: {} },
     handler: async () => JSON.stringify(await toolbox.status(probeSystem), null, 2),
   },
   {
     name: 'toolbox_update',
-    description: 'Install or update a tool in Octa-Arms\'s own tools folder from its official release, with checksum verification. Needs human approval first on a separate channel; tell the human the approval id and wait. Does not touch the system installation. Supported tools: ' + names().join(', ') + '.',
+    description: 'Install or update a tool in Octopus\'s own tools folder from its official release, with checksum verification. Needs human approval first on a separate channel; tell the human the approval id and wait. Does not touch the system installation. Supported tools: ' + names().join(', ') + '.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -44,7 +44,7 @@ const tools = [
   },
   {
     name: 'toolbox_rollback',
-    description: 'Return a tool in Octa-Arms\'s tools folder to the previous version. Needs human approval first.',
+    description: 'Return a tool in Octopus\'s tools folder to the previous version. Needs human approval first.',
     inputSchema: { type: 'object', properties: { tool: { type: 'string', enum: names() } }, required: ['tool'] },
     handler: async ({ tool }) => {
       if (!toolbox.REGISTRY[tool]) throw new Error('Unknown tool. Supported: ' + names().join(', '));

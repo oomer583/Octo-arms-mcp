@@ -13,7 +13,7 @@ const example = path.join(__dirname, '..', '.env.example');
 
 const [maj, min] = process.versions.node.split('.').map(Number);
 if (maj < 18 || (maj === 18 && min < 15)) {
-  console.error('Octa-Arms needs Node 18.15 or newer. You have ' + process.versions.node + '. Install a newer Node from https://nodejs.org and run this again.');
+  console.error('Octopus needs Node 18.15 or newer. You have ' + process.versions.node + '. Install a newer Node from https://nodejs.org and run this again.');
   process.exit(1);
 }
 
@@ -34,7 +34,7 @@ fs.writeFileSync(envFile, text, { mode: 0o600 });
 const port = (text.match(/^OCTA_ARMS_PORT=(\d+)/m) || [])[1] || '3333';
 console.log('Created ' + envFile);
 console.log('');
-console.log('1. Start Octa-Arms:        node server.js');
+console.log('1. Start Octopus:        node server.js');
 console.log('2. Your MCP address:     http://127.0.0.1:' + port + '/mcp/' + secret);
 console.log('   (Treat it like a password. Anyone with it can use your memory arm.)');
 console.log('3. Approving actions:    the second secret in .env, OCTA_ARMS_APPROVE_SECRET.');

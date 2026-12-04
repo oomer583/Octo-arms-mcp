@@ -1,5 +1,5 @@
 'use strict';
-// Octa-Arms: one brain, many arms. A zero-dependency MCP server (JSON-RPC over HTTP).
+// Octopus: one brain, many arms. A zero-dependency MCP server (JSON-RPC over HTTP).
 // Each "arm" is a file in ./arms that exports { tools: [...] }.
 const http = require('http');
 const fs = require('fs');
@@ -146,7 +146,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log('Octa-Arms ready on ' + HOST + ':' + PORT + ' with ' + TOOLS.length + ' tools');
+  console.log('Octopus ready on ' + HOST + ':' + PORT + ' with ' + TOOLS.length + ' tools');
 });
 
 module.exports = { server };

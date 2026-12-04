@@ -1,5 +1,5 @@
 'use strict';
-// Host arm: read-only status of the machine Octa-Arms runs on. Works on Windows, macOS and Linux.
+// Host arm: read-only status of the machine Octopus runs on. Works on Windows, macOS and Linux.
 const os = require('os');
 const fs = require('fs');
 
@@ -43,14 +43,14 @@ async function hostStatus() {
     'RAM: ' + (totalMem - freeMem).toFixed(1) + ' / ' + totalMem.toFixed(1) + ' GB in use',
     disk(),
     'Uptime: ' + Math.floor(up / 3600) + ' h ' + Math.floor((up % 3600) / 60) + ' min',
-    'Octa-Arms: running',
+    'Octopus: running',
   ].join('\n');
 }
 
 const tools = [
   {
     name: 'host_status',
-    description: 'Report the status of the machine running Octa-Arms: CPU, RAM, free disk space, uptime. Read-only; changes nothing.',
+    description: 'Report the status of the machine running Octopus: CPU, RAM, free disk space, uptime. Read-only; changes nothing.',
     inputSchema: { type: 'object', properties: {} },
     handler: hostStatus,
   },

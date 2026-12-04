@@ -45,7 +45,7 @@ before(async () => {
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve, reject) => {
-    child.stdout.on('data', (d) => { if (String(d).includes('Octa-Arms ready')) resolve(); });
+    child.stdout.on('data', (d) => { if (String(d).includes('Octopus ready')) resolve(); });
     child.on('exit', (c) => reject(new Error('server exited early: ' + c)));
     setTimeout(() => reject(new Error('server did not start')), 5000);
   });
@@ -121,7 +121,7 @@ test('memory validates input', async () => {
 test('host_status returns a report', async () => {
   const r = await call('host_status', {});
   assert.match(text(r), /CPU: \d+%/);
-  assert.match(text(r), /Octa-Arms: running/);
+  assert.match(text(r), /Octopus: running/);
 });
 
 test('unknown tool and unknown method are handled', async () => {

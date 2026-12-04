@@ -1,6 +1,6 @@
 'use strict';
 // Template for a new arm. Copy this file, remove the leading underscore from the name
-// (for example arms/weather.js) and restart Octa-Arms. Files starting with "_" are ignored.
+// (for example arms/weather.js) and restart Octopus. Files starting with "_" are ignored.
 //
 // An arm exports { tools: [...] }. Each tool needs:
 //   name         unique, snake_case

@@ -1,7 +1,7 @@
 'use strict';
 // "Watch" a video: sends it to a video service you run (OCTA_ARMS_VIDEO_SERVICE_URL) and returns a
 // timestamped transcript plus a 12-frame contact sheet the model can look at.
-// Octa-Arms itself never fetches or downloads videos. What the service does is up to its owner;
+// Octopus itself never fetches or downloads videos. What the service does is up to its owner;
 // examples/local-video-service.js is a ready one for video files on your own computer.
 //
 // Service contract: POST {"source": "..."} -> 200   (the field name can be changed with OCTA_ARMS_VIDEO_SERVICE_FIELD)
