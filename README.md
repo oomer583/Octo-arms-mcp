@@ -14,7 +14,7 @@
 - 📦 **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
 - 🔒 **Safe by default.** Listens on `127.0.0.1`, requires a long secret, limits request size, and refuses to store anything that looks like a password or API key.
 
-> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. The server, the arms, the approval gate and the setup script are covered by 67 tests (`npm test`).
+> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. The server, the arms, the approval gate and the setup script are covered by 74 tests (`npm test`).
 
 ## 🚀 Quick start
 
@@ -167,7 +167,12 @@ curl -X POST http://127.0.0.1:3333/approve/<OCTO_ARMS_APPROVE_SECRET> -d '{"acti
 
 If `OCTO_ARMS_APPROVE_SECRET` is missing, or equal to `OCTO_ARMS_SECRET`, gated tools refuse to run. To gate your own arm, call `gate.propose(name, args, run)` from `lib/gate.js`.
 
-**Approving from your phone.** Typing a `curl` command every time is fine from a terminal, not from a phone. If `OCTO_ARMS_WEBHOOK_URL` is set (see below), the moment anything is proposed, Octo-Arms also posts an `approval_needed` event to that webhook - if your webhook already turns into a push notification (n8n → your phone, same as any other event here), you get a tap-to-review notification instead of a reminder to go find a terminal. If `OCTO_ARMS_PUBLIC_URL` is also set (the address this server is actually reachable at, e.g. `https://your-app.onrender.com` or your home server's own address), that event carries three ready-made links:
+**Approving from your phone.** Typing a `curl` command every time is fine from a terminal, not from a phone. The moment anything is proposed, Octo-Arms sends an `approval_needed` push through whichever of these you've configured - any combination, or all at once:
+
+- `OCTO_ARMS_DISCORD_WEBHOOK_URL` and/or `OCTO_ARMS_TELEGRAM_BOT_TOKEN` + `OCTO_ARMS_TELEGRAM_CHAT_ID` - straight to Discord/Telegram's own API, no middleman. No n8n, no separate script, no second process to host anywhere: Octo-Arms is already running and already reachable, so it just posts to them itself.
+- `OCTO_ARMS_WEBHOOK_URL` (+ optional `OCTO_ARMS_WEBHOOK_TOKEN`) - the original, generic channel: one JSON POST to any URL, for an n8n workflow or any other relay you already have.
+
+If `OCTO_ARMS_PUBLIC_URL` is also set (the address this server is actually reachable at, e.g. `https://your-app.onrender.com` or your home server's own address), that push carries three ready-made links:
 
 ```
 GET  /approve/<OCTO_ARMS_APPROVE_SECRET>/<id>          - read-only: the full proposal, so you
@@ -176,7 +181,7 @@ GET  /approve/<OCTO_ARMS_APPROVE_SECRET>/<id>/yes      - approve
 GET  /approve/<OCTO_ARMS_APPROVE_SECRET>/<id>/no       - deny
 ```
 
-These still need the same `OCTO_ARMS_APPROVE_SECRET` the model never holds - the model can't build or guess them. The tradeoff is the one every one-tap email/notification link has: if whatever carries the notification pre-fetches links (some chat apps and link-preview bots do, for the sake of showing a thumbnail), that fetch could resolve `yes` or `no` before you ever read it. The read-only review link is safe to pre-fetch; the `yes`/`no` ones are not, if your notification channel does that. A direct phone push (not routed through a chat client) does not have this problem. If you'd rather not take that tradeoff at all, keep using the `curl` commands above - nothing about them changes.
+These still need the same `OCTO_ARMS_APPROVE_SECRET` the model never holds - the model can't build or guess them. The tradeoff is the one every one-tap email/notification link has: if whatever carries the notification pre-fetches links (some chat apps and link-preview bots do, for the sake of showing a thumbnail), that fetch could resolve `yes` or `no` before you ever read it - this happened for real with Discord's own client, which is why its `approve`/`deny` links are sent wrapped in `<...>` (suppresses Discord's auto-embed) and the Telegram message is sent with link previews disabled outright. The read-only review link is left bare in both - safe to pre-fetch. If you'd rather not take that tradeoff at all, keep using the `curl` commands above - nothing about them changes.
 
 The `webhook_send` arm posts one JSON event to `OCTO_ARMS_WEBHOOK_URL` (an n8n webhook, your own video agent, anything) the same way, except that one only fires *after* you approve it, carrying the event and payload you approved - `approval_needed` fires *before*, carrying the proposal. The URL comes from configuration, never from the model.
 
