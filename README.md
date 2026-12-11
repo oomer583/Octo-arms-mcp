@@ -14,7 +14,7 @@
 - 📦 **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
 - 🔒 **Safe by default.** Listens on `127.0.0.1`, requires a long secret, limits request size, and refuses to store anything that looks like a password or API key.
 
-> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. The server, the arms, the approval gate and the setup script are covered by 44 tests (`npm test`).
+> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. The server, the arms, the approval gate and the setup script are covered by 55 tests (`npm test`).
 
 ## 🚀 Quick start
 
@@ -76,23 +76,23 @@ Three different needs, three different answers - pick the one that's actually yo
 
 Node types: `event`, `project`, `decision`, `idea`, `person`, `note`. A title is up to 120 characters and a summary up to 1500; longer notes should be split into linked nodes.
 
-## 🐙 Add an arm
+## 🌱 Adding a new capability: just ask
 
-Copy [`arms/_example.js`](arms/_example.js) to `arms/yourthing.js`, edit it, restart. Each tool has a `name`, a `description` (tell the model when to use it and what it must never do), an `inputSchema` and a `handler`. Set `OCTO_ARMS_ARMS=memory,host` to load only some arms.
+The normal way to give Octo-Arms a new tool is to ask whatever AI you have connected to it for one, in plain language ("I want an arm that checks the weather") - not to write the JS yourself. The AI calls `feature_propose` with the code it wrote; from there it's out of the AI's hands:
 
-If an arm changes something in the world (sends, deletes, posts, restarts), enforce the safety rules in code, with a required `confirm` argument and an allow-list, instead of trusting the tool description alone.
-
-## 🌱 Letting Octo-Arms propose its own arms
-
-`feature_propose` lets the model write a brand-new arm and hand it to you, instead of you copying `arms/_example.js` by hand. Three things all have to hold before the new arm ever runs:
-
-1. The tool's own description tells the model to refuse outright, and write nothing, if the feature would run an OS/shell command (`ipconfig`, `ping`, a terminal, `cmd`/`powershell`/`bash`, and so on) or reach outside what it needs.
+1. The tool's own description already tells the AI to refuse outright, and write nothing, if the feature would run an OS/shell command (`ipconfig`, `ping`, a terminal, `cmd`/`powershell`/`bash`, and so on) or reach outside what it needs.
 2. [`lib/selfdev.js`](lib/selfdev.js) scans the proposed code in JavaScript and rejects it, before anything is written, if it requires `child_process`, `vm`, `worker_threads` or `inspector`, calls `process.binding`, `eval`, or the `Function` constructor - the only ways Node code can run an OS command or arbitrary code. It also rejects code that does not parse or does not export `{ tools: [...] }`.
-3. What passes is written to a staging file under `<OCTO_ARMS_HOME>/pending-arms/` - nowhere near `arms/` yet - so you can open and read the whole thing yourself. Moving it into `arms/` goes through the same approval gate as `toolbox_update` (`feature_propose` → pending id → you approve on `/approve/<OCTO_ARMS_APPROVE_SECRET>`). A new arm still needs `node server.js` restarted afterwards to actually load, same as any arm you write by hand.
+3. What passes is actually run once - [`lib/sandbox.js`](lib/sandbox.js) spawns it in a throwaway directory with fake, placeholder secrets instead of your real ones, intercepts every network call and every file access outside that directory (recorded, never actually made), and calls each tool it exports with a generated sample input. A crash, a hang, or an unexpected network call shows up now, as a fact ("tried to reach evil.example.com"), not as a theory you'd have to read code to notice.
+4. [`lib/selfdev.js`](lib/selfdev.js) also runs a plain-English static scan (`describeCode`) over the text of the code itself: network hosts it mentions, environment variables it reads, files it writes.
+5. What passes all of that is written to a staging file under `<OCTO_ARMS_HOME>/pending-arms/` - nowhere near `arms/` yet. Moving it into `arms/` goes through the same approval gate as `toolbox_update` (`feature_propose` → pending id → you approve on `/approve/<OCTO_ARMS_APPROVE_SECRET>`, see "Approval gate" below). A new arm still needs `node server.js` restarted afterwards to actually load.
 
-Read the staged file before you approve it. The code scan blocks the obvious ways to reach the OS or run arbitrary code; it does not review the logic, and a careless or malicious arm could still do something unwise with the tools it does use (overwrite the wrong file, call an unexpected URL). Approving is a real code review, not a formality.
+**The approval decision isn't "can I read this JavaScript."** The push notification and the `/approve/<secret>/<id>` review link show you the sandbox's findings and the static scan's findings in plain sentences - "reached outside the sandbox: fetch to evil.example.com", "tool X threw: ...", "reads these environment variables: ...". That's what you're actually deciding on. None of this is a guarantee: the static scan is text matching (obfuscated or runtime-built code can hide from it) and the sandbox isolates secrets, files and network *as this project's own code touches them* (fetch, `fs.*`) - it is not a real OS-level container, and a sufficiently determined arm that found some other way out is not stopped by it. Read the staged file too if you can; these exist for when you can't, not instead of it.
 
-**If you don't read code**, approving based on a file you can't parse isn't a review, it's a guess wearing a review's clothes. So `feature_propose` also runs [`selfdev.describeCode`](lib/selfdev.js) over the code and attaches the result - a plain-English list of what it actually reaches outside itself (network hosts it calls, environment variables it reads, files it writes) - to the approval. That list is what shows up in the push notification and the `/approve/<secret>/<id>` review link (see "Approval gate" above), so the thing you're deciding on is "does this touch a host and a variable I didn't expect", not raw JavaScript. It's still a text scan, not execution - obfuscated or runtime-built code can hide from it, which is exactly why it's a supplement to reading the file, not a replacement for the approval step itself.
+## 🐙 Writing an arm by hand
+
+If you'd rather write the code yourself instead of asking an AI for it: copy [`arms/_example.js`](arms/_example.js) to `arms/yourthing.js`, edit it, restart. Each tool has a `name`, a `description` (tell the model when to use it and what it must never do), an `inputSchema` and a `handler`. Set `OCTO_ARMS_ARMS=memory,host` to load only some arms.
+
+If an arm changes something in the world (sends, deletes, posts, restarts), enforce the safety rules in code, with a required `confirm` argument and an allow-list, instead of trusting the tool description alone. A hand-written arm skips the scan and sandbox above entirely (there's no `feature_propose` call to trigger them) - you are the review.
 
 ## 🩺 Error diagnosis without an AI inside Octo-Arms
 

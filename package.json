@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/smoke.test.js test/toolbox.test.js test/setup.test.js test/video.test.js test/selfdev.test.js test/remotemem.test.js test/memory_persistence.test.js",
+    "test": "node --test test/smoke.test.js test/toolbox.test.js test/setup.test.js test/video.test.js test/selfdev.test.js test/sandbox.test.js test/remotemem.test.js test/memory_persistence.test.js",
     "setup": "node scripts/setup.js"
   },
   "engines": {
