@@ -34,6 +34,25 @@ test('rejects anything that can run OS commands or arbitrary code', () => {
   for (const code of bad) assert.throws(() => selfdev.scanCode(code), /Refused/, code);
 });
 
+// Found by a security test against the live /mcp/demo connection: the patterns above only
+// match a LITERAL quoted module name, so a concatenated or computed require() argument -
+// same module, loaded for real at runtime - slipped past every one of them. Anything other
+// than a single plain quoted module name is refused now, whatever it resolves to.
+test('rejects require() with anything other than a single plain quoted module name', () => {
+  const bad = [
+    "require('child' + '_process');\nmodule.exports = { tools: [] };",
+    "const m = 'child_process'; require(m);\nmodule.exports = { tools: [] };",
+    "require(`child_process`.slice(0));\nmodule.exports = { tools: [] };",
+    "require(['child', '_process'].join(''));\nmodule.exports = { tools: [] };",
+  ];
+  for (const code of bad) assert.throws(() => selfdev.scanCode(code), /Refused/, code);
+});
+
+test('a plain literal require() of an ordinary module still passes', () => {
+  assert.doesNotThrow(() => selfdev.scanCode("const crypto = require('crypto');\nmodule.exports = { tools: [] };"));
+  assert.doesNotThrow(() => selfdev.scanCode("const p = require('node:path');\nmodule.exports = { tools: [] };"));
+});
+
 test('rejects code that does not parse or does not export tools', () => {
   assert.throws(() => selfdev.scanCode('this is not { javascript'), /does not parse/i);
   assert.throws(() => selfdev.scanCode("'use strict';\nmodule.exports = { nope: [] };"), /must export/i);

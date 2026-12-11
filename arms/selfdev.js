@@ -82,6 +82,36 @@ const tools = [
       );
     },
   },
+  {
+    name: 'feature_remove',
+    description:
+      'Remove a previously self-added arm (one created earlier via feature_propose), by name. Cannot remove a ' +
+      'built-in arm that ships with Octo-Arms itself - those are refused outright, before anything is proposed. ' +
+      'Goes through the exact same human approval gate as feature_propose: nothing is deleted until a human ' +
+      'approves it on a channel this model cannot reach.',
+    inputSchema: {
+      type: 'object',
+      properties: { name: { type: 'string', description: 'Arm file name without .js, e.g. coinflip.' } },
+      required: ['name'],
+    },
+    handler: async ({ name }) => {
+      if (selfdev.BUILTIN_ARMS.has(name)) {
+        throw new Error('"' + name + '" ships with Octo-Arms itself, not self-added - refusing to even propose removing it.');
+      }
+      if (!selfdev.list().includes(name)) throw new Error('No arm named "' + name + '" exists. Check with feature_list.');
+      return gate.propose('feature_remove', { name }, () => {
+        const msg = selfdev.removeArm(name);
+        let reloadMsg;
+        try {
+          const { reloadArms } = require('../server');
+          reloadMsg = 'Reloaded immediately - ' + reloadArms() + ' tools now loaded, no restart needed.';
+        } catch (e) {
+          reloadMsg = 'Hot reload failed (' + e.message + ') - restart Octo-Arms manually to drop it from the running tool list.';
+        }
+        return msg + ' ' + reloadMsg;
+      });
+    },
+  },
 ];
 
 module.exports = { tools };

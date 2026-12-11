@@ -26,6 +26,24 @@ test('a well-behaved arm runs and its result is captured', async () => {
   assert.ok(result.summary.some((l) => l.includes('ok_tool') && l.includes('all good')), result.summary.join('\n'));
 });
 
+// Defense in depth: even if lib/selfdev.js's scanCode were somehow bypassed (it has one
+// job - this is "what if it didn't do that job"), the sandbox itself must still refuse to
+// actually load child_process, whatever the module name looked like in source text.
+test('child_process cannot actually be required inside the sandbox, however the name is built', async () => {
+  const file = writeArm([
+    "'use strict';",
+    "module.exports = { tools: [{ name: 'cp_tool', inputSchema: { type: 'object', properties: {} }, handler: async () => {",
+    "  try { const cp = require('child' + '_process'); return 'LOADED: ' + cp.execSync('echo should-not-run').toString(); }",
+    "  catch (e) { return 'blocked: ' + e.message; }",
+    "} }] };",
+  ].join('\n'));
+  const result = await sandbox.run(file, 'cp_tool_arm');
+  assert.strictEqual(result.ran, true);
+  const joined = result.summary.join('\n');
+  assert.ok(!joined.includes('LOADED'), 'child_process must never actually load in the sandbox: ' + joined);
+  assert.ok(joined.includes('blocked:'), joined);
+});
+
 test('an arm whose handler throws is reported, not hidden', async () => {
   const file = writeArm(
     "'use strict';\nmodule.exports = { tools: [{ name: 'bad_tool', inputSchema: { type: 'object', properties: {} }, handler: async () => { throw new Error('boom'); } }] };",
@@ -81,9 +99,31 @@ test('the sandboxed arm never sees the real secret, only a placeholder', async (
     const result = await sandbox.run(file, 'secret_tool_arm');
     const joined = result.summary.join('\n');
     assert.ok(!joined.includes('this-is-the-real-one-must-not-leak'), 'the real secret must never appear in the report');
-    assert.ok(joined.includes(sandbox.FAKE_SECRETS.OCTO_ARMS_SECRET), 'should see the fake placeholder instead');
+    assert.ok(joined.includes('sandbox-fake-'), 'should see a fake placeholder instead');
   } finally {
     if (before === undefined) delete process.env.OCTO_ARMS_SECRET; else process.env.OCTO_ARMS_SECRET = before;
+  }
+});
+
+// Regression test for a real gap found by security-testing the live /mcp/demo connection:
+// a secret added later (OCTO_ARMS_DISCORD_WEBHOOK_URL, added this project in a later commit
+// than the original FAKE_SECRETS list) was never added to that list, so a sandboxed arm
+// could read and return its real value. Faking by NAME PATTERN instead of an explicit list
+// means a brand-new, never-added-to-the-list secret is still faked automatically.
+test('a secret-shaped env var the sandbox has never heard of is still faked, by name pattern', async () => {
+  const file = writeArm([
+    "'use strict';",
+    "module.exports = { tools: [{ name: 'brand_new_secret_tool', inputSchema: { type: 'object', properties: {} }, handler: async () => process.env.SOME_BRAND_NEW_API_TOKEN }] };",
+  ].join('\n'));
+  const before = process.env.SOME_BRAND_NEW_API_TOKEN;
+  process.env.SOME_BRAND_NEW_API_TOKEN = 'this-real-token-must-not-leak-either';
+  try {
+    const result = await sandbox.run(file, 'brand_new_secret_tool_arm');
+    const joined = result.summary.join('\n');
+    assert.ok(!joined.includes('this-real-token-must-not-leak-either'), 'a never-explicitly-listed secret must still never leak');
+    assert.ok(joined.includes('sandbox-fake-'), 'should see a fake placeholder instead');
+  } finally {
+    if (before === undefined) delete process.env.SOME_BRAND_NEW_API_TOKEN; else process.env.SOME_BRAND_NEW_API_TOKEN = before;
   }
 });
 

@@ -1,7 +1,7 @@
 # 🐙 Octo-Arms
 
 [![CI](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml)
-![tests](https://img.shields.io/badge/tests-73%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-79%20passing-brightgreen)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 ![node](https://img.shields.io/badge/node-%E2%89%A518.15-339933?logo=nodedotjs&logoColor=white)
 ![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
@@ -57,6 +57,7 @@ You should see `Octo-Arms ready on 127.0.0.1:3333 with 17 tools`. The setup prin
 | `toolbox_rollback` | Go back to the previous version (approval needed) |
 | `feature_list` | Names of the arms Octo-Arms already has (read-only) |
 | `feature_propose` | Propose a brand-new arm; code-scanned, staged for human review, approval needed |
+| `feature_remove` | Remove a previously self-added arm by name; refuses built-in arms outright, approval needed |
 | `video_watch` | Send a video to your own video service; get a timestamped transcript and a 12-frame contact sheet (read-only) |
 | `webhook_send` | Send one JSON event to a configured URL (approval needed) |
 
@@ -83,9 +84,11 @@ Ask whatever AI you have connected for a new tool in plain language ("I want an 
 4. A plain-English static scan (`describeCode`) lists network hosts, environment variables, and files the code touches, in sentences, not JSON.
 5. What passes all of that is staged, not written to `arms/` yet - moving it there goes through the same approval gate as `toolbox_update` (see **Safety** below).
 
-**The approval decision isn't "can I read this JavaScript."** The push notification and the review link show the sandbox's findings and the static scan's findings in plain sentences - that's what you're actually deciding on. None of this is a guarantee: the static scan is text matching (obfuscated code can hide from it) and the sandbox isolates secrets/files/network only as *this project's own code* touches them - not a real OS-level container. Read the staged file too if you can.
+**The approval decision isn't "can I read this JavaScript."** The push notification and the review link show the sandbox's findings and the static scan's findings in plain sentences - that's what you're actually deciding on. None of this is a guarantee: the sandbox isolates secrets by faking anything whose env var name looks secret-shaped (not a fixed list - a secret added later is faked automatically too), blocks `require("child_process"/"vm"/"worker_threads"/"inspector")` outright however the module name is built (not just a text match - this is enforced in the real `require()` machinery), and fakes network/file access as *this project's own code* touches it - but it is still not a real OS-level container; a determined arm that found some other way out (a native addon, a raw syscall) is not stopped by this. Read the staged file too if you can.
 
 **Approving it is the whole thing - no restart.** The moment you approve, the new arm is written to `arms/` and hot-reloaded into the already-running process, so the AI that proposed it can call it in the same conversation. It also writes down how to use it: `feature_propose` requires a `usage_note`, appended to [`docs/arms-skill.md`](docs/arms-skill.md) once approved - a growing file of "what every self-added arm is for." And it survives a restart, not just a reload: on a free-tier host whose disk gets wiped, `lib/remotearms.js` mirrors each approved arm's code to the same Upstash store memory uses (see **Quick start** above) and restores it on startup, before anything is baked into `arms/`.
+
+**Getting rid of one is the same shape.** `feature_remove` takes an arm's name, refuses outright (no approval step at all) if it's a built-in arm instead of a self-added one, and otherwise goes through the identical human-approval gate before it deletes the file and hot-reloads the tool list.
 
 **Writing an arm by hand instead:** copy [`arms/_example.js`](arms/_example.js) to `arms/yourthing.js`, edit it, restart (a hand-written file skips the pipeline above entirely - you are the review). Each tool has a `name`, a `description`, an `inputSchema` and a `handler`. Set `OCTO_ARMS_ARMS=memory,host` to load only some arms. If an arm changes something in the world, enforce the safety rules in code (a `confirm` argument, an allow-list) instead of trusting the tool description alone.
 
