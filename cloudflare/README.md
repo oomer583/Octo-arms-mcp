@@ -98,6 +98,23 @@ Response:
 Raise `max_instances` and generate more invite codes only once you've watched
 real usage and are comfortable with what it costs.
 
+## Killing a key (someone misused it, or judging is over)
+
+There's no auth beyond knowing the secret, so if a URL leaks somewhere you
+don't control, the only real fix is making that secret stop working:
+
+```bash
+cd cloudflare
+npx wrangler kv key delete --binding=TOKENS "mcp:<the secret from the URL>"
+npx wrangler kv key delete --binding=TOKENS "approve:<its approve secret, if you also made one>"
+```
+
+That tenant's URL returns 404 immediately. Its container keeps running until
+its own inactivity timeout, then stops on its own - nothing else to clean up.
+If you handed out a demo URL for judging, do this right after judging ends,
+whether or not anything went wrong - a dead link is a safer default than one
+nobody's watching.
+
 ## What this doesn't do
 
 - It doesn't let tenants see or affect each other - each tenant's
