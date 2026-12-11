@@ -6,3 +6,6 @@ node_modules/
 *.bak
 *.tmp
 *.log
+# Written at runtime by feature_propose's appendSkillNote() (and by the test suite, when a
+# test's own cleanup is skipped) - never meant to be committed; see lib/selfdev.js.
+docs/arms-skill.md

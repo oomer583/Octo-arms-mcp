@@ -159,10 +159,31 @@ async function approvalCall(body) {
   return { ok: false, error: 'action must be list, approve or deny' };
 }
 
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// A tiny, self-contained confirmation page - no external assets. This exists because a
+// plain-text response, opened from a Discord/Telegram in-app browser on a phone, can look
+// enough like "nothing happened" that a human taps away before reading it. A big colored
+// heading they cannot miss fixes that.
+function decisionPage(ok, out, decision) {
+  const approved = decision === 'yes';
+  const title = !ok ? 'Error' : approved ? 'Approved' : 'Denied';
+  const color = !ok ? '#b00020' : approved ? '#1a7f37' : '#b00020';
+  const body = !ok ? out.error : (out.result || ('State: ' + out.state));
+  return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>' + escapeHtml(title) + ' - Octo-Arms</title></head>' +
+    '<body style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;color:#1a1a1a">' +
+    '<h1 style="color:' + color + ';font-size:28px;margin-bottom:4px">' + (ok ? (approved ? '✅ ' : '❌ ') : '⚠️ ') + escapeHtml(title) + '</h1>' +
+    '<pre style="white-space:pre-wrap;font-family:inherit;font-size:15px;line-height:1.5;background:#f6f6f6;padding:12px 16px;border-radius:8px">' +
+    escapeHtml(body) + '</pre>' +
+    '<p style="color:#666;font-size:13px">You can close this page.</p></body></html>';
+}
+
 // GET side of the same channel: a human tapping a push-notification link, not a script.
 async function approvalGet(res, parts) {
-  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
   if (parts.length === 0) {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     const items = gate.list();
     return res.end(items.length
       ? items.map((i) => i.id + '  ' + i.summary + '  (expires ' + i.expires + ')').join('\n\n')
@@ -170,6 +191,7 @@ async function approvalGet(res, parts) {
   }
   const [id, decision] = parts;
   if (parts.length === 1) {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     const d = gate.detail(id);
     if (d.state === 'unknown') return res.end('Unknown id.');
     const note = notify.buildNote(d.tool, d.args);
@@ -177,8 +199,8 @@ async function approvalGet(res, parts) {
   }
   if (decision !== 'yes' && decision !== 'no') { res.writeHead(400); return res.end('decision must be yes or no'); }
   const out = await gate.decide(id, decision === 'yes');
-  if (!out.ok) return res.end('Error: ' + out.error);
-  return res.end((decision === 'yes' ? 'Approved' : 'Denied') + ' (' + out.state + ').' + (out.result ? '\n' + out.result : ''));
+  res.writeHead(out.ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
+  return res.end(decisionPage(out.ok, out, decision));
 }
 
 // ---------- public, unauthenticated demo ----------

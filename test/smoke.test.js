@@ -82,7 +82,7 @@ test('initialize and tools/list', async () => {
   assert.strictEqual(init.body.result.serverInfo.name, 'octo-arms');
   const list = await rpc('tools/list', {});
   const names = list.body.result.tools.map(t => t.name).sort();
-  assert.deepStrictEqual(names, ['approval_status', 'diagnose_error', 'diagnose_log', 'feature_list', 'feature_propose', 'host_status', 'memory_delete', 'memory_get', 'memory_link', 'memory_save', 'memory_search', 'memory_update', 'toolbox_rollback', 'toolbox_status', 'toolbox_update', 'video_watch', 'webhook_send']);
+  assert.deepStrictEqual(names, ['approval_status', 'diagnose_error', 'diagnose_log', 'feature_list', 'feature_propose', 'feature_remove', 'host_status', 'memory_delete', 'memory_get', 'memory_link', 'memory_save', 'memory_search', 'memory_update', 'toolbox_rollback', 'toolbox_status', 'toolbox_update', 'video_watch', 'webhook_send']);
 });
 
 test('memory: save, duplicate, search, link, get, update, delete', async () => {
@@ -337,6 +337,51 @@ test('feature_propose: approving it hot-reloads the tool with no restart, and re
     // the running server still has adder9 loaded in memory until something reloads or
     // restarts it; nothing later in this file re-checks the exact tool list, so that's left
     // as is rather than burning another real propose/approve cycle just to reload it away.
+  }
+});
+
+test('feature_remove: refuses a built-in arm outright, without ever reaching the approval gate', async () => {
+  const before = received.length;
+  const res = await call('feature_remove', { name: 'memory' });
+  assert.match(text(res), /ships with Octo-Arms itself/);
+  assert.strictEqual(received.length, before, 'a refused-outright call must not fire an approval notification');
+});
+
+test('feature_remove: end to end - approving it hot-reloads the tool list and deletes the file', async () => {
+  const armsFile = path.join(__dirname, '..', 'arms', 'to_be_removed.js');
+  const skillFile = path.join(__dirname, '..', 'docs', 'arms-skill.md');
+  const skillExistedBefore = fs.existsSync(skillFile);
+  const skillBefore = skillExistedBefore ? fs.readFileSync(skillFile, 'utf8') : null;
+  try {
+    const propose = await call('feature_propose', {
+      name: 'to_be_removed',
+      description: 'a throwaway arm, only so feature_remove has something real to remove',
+      code: "'use strict';\nmodule.exports = { tools: [{ name: 'throwaway_tool', description: 'd', inputSchema: { type: 'object', properties: {} }, handler: async () => 'bye' }] };",
+      usage_note: 'Never call this - it only exists for a test.',
+    });
+    const proposeId = text(propose).match(/id ([0-9a-f]{8})/)[1];
+    const approved = await approve({ action: 'approve', id: proposeId });
+    assert.strictEqual(approved.body.state, 'done');
+    assert.ok(fs.existsSync(armsFile), 'the arm should exist before testing removal');
+
+    // a name that does not exist is refused before any approval step
+    const missing = await call('feature_remove', { name: 'totally_made_up_name' });
+    assert.match(text(missing), /No arm named/);
+
+    const remove = await call('feature_remove', { name: 'to_be_removed' });
+    const removeId = text(remove).match(/id ([0-9a-f]{8})/)[1];
+    const removed = await approve({ action: 'approve', id: removeId });
+    assert.strictEqual(removed.body.state, 'done');
+    assert.match(removed.body.result, /Removed arms\/to_be_removed\.js/);
+    assert.match(removed.body.result, /Reloaded immediately/);
+
+    assert.strictEqual(fs.existsSync(armsFile), false, 'the file should be gone from disk');
+    const list = await rpc('tools/list', {});
+    assert.ok(!list.body.result.tools.some((t) => t.name === 'throwaway_tool'), 'the tool should be gone from the running tool list too');
+  } finally {
+    fs.rmSync(armsFile, { force: true });
+    if (skillExistedBefore) fs.writeFileSync(skillFile, skillBefore);
+    else fs.rmSync(skillFile, { force: true });
   }
 });
 
