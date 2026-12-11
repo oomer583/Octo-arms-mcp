@@ -41,8 +41,12 @@ cd cloudflare
 ./deploy.sh
 ```
 
-That's the whole setup. It installs wrangler, logs you in (one browser prompt
-the first time - that part is Cloudflare's own and can't be scripted away),
+That's the whole setup. The one thing it asks you for is a Cloudflare API
+token (not the usual browser login - this script reads wrangler's output back
+to pull out the KV id and the deployed URL automatically, which only works
+with a token, not an interactive browser session). It'll print exactly where
+to make one and which template to pick when you reach that step; paste it in
+once, it's used for this run only and never written to disk. From there it
 creates the KV namespace and writes its id into `wrangler.jsonc` itself (you
 never see or paste an id anywhere), generates a random invite code and sets it
 as a secret, deploys, then uses that same code to provision one ready demo

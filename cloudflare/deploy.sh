@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # One command for the ONE person who has Cloudflare access. Does everything:
-# installs wrangler, logs you in (one-time browser step, Cloudflare's own - no
-# way around that part), creates the KV namespace and writes its id into
-# wrangler.jsonc itself (you never see or paste an id), generates a random
-# invite code and sets it as a secret, deploys, then uses that invite code
-# itself to provision ONE ready-to-use demo instance and prints its mcpUrl -
-# that is the one URL you hand to a judge. Nothing for them to run, no code to
-# paste, no id anywhere.
+# installs wrangler, authenticates with an API token (asked for once, see step
+# 1 - NOT the browser login: this script captures command output to parse it,
+# and wrangler's browser login breaks the moment its output isn't a real
+# terminal), creates the KV namespace and writes its id into wrangler.jsonc
+# itself (you never see or paste an id), generates a random invite code and
+# sets it as a secret, deploys, then uses that invite code itself to provision
+# ONE ready-to-use demo instance and prints its mcpUrl - that is the one URL
+# you hand to a judge. Nothing for them to run, no code to paste, no id
+# anywhere.
 #
 #   cd cloudflare && ./deploy.sh
 #
 # Safe to re-run: skips KV creation if wrangler.jsonc already has a real id,
-# reuses the existing login if you have one.
+# reuses CLOUDFLARE_API_TOKEN if it's already set in your shell.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -25,12 +27,27 @@ npm install --no-fund --no-audit >/dev/null 2>&1
 
 WRANGLER="npx --yes wrangler"
 
-# 1. Login (interactive, one time - this is Cloudflare's own OAuth, nothing to script around) ----
-if ! $WRANGLER whoami >/tmp/octo-arms-whoami.log 2>&1; then
+# 1. Auth: an API token, not the browser login --------------------------------------------------
+# wrangler's browser (OAuth) login only works when its own output goes straight
+# to a real terminal. This script needs to read that output back (to pull the
+# KV id and the deployed URL out of it automatically, so you never paste one),
+# which means it isn't a real terminal from wrangler's point of view - the
+# browser login fails there with "necessary to set a CLOUDFLARE_API_TOKEN". So:
+# a token, asked for once, used for this run only (never written to disk by
+# this script).
+if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
   say ""
-  say "Not logged in to Cloudflare yet - this opens a browser once."
-  $WRANGLER login
+  say "Need a Cloudflare API token (one-time, not saved anywhere by this script)."
+  say "Create one at: https://dash.cloudflare.com/profile/api-tokens"
+  say "  -> Create Token -> template \"Edit Cloudflare Workers\" -> Continue to summary -> Create Token"
+  say "  (if deploy fails on a permission it's missing, Cloudflare will name the exact permission -"
+  say "   come back here, add it to the token, and re-run this script)"
+  read -r -s -p "Paste the token here (input hidden): " CLOUDFLARE_API_TOKEN
+  echo
+  [ -n "$CLOUDFLARE_API_TOKEN" ] || die "No token entered."
+  export CLOUDFLARE_API_TOKEN
 fi
+$WRANGLER whoami >/tmp/octo-arms-whoami.log 2>&1 || { cat /tmp/octo-arms-whoami.log; die "That token didn't work - see the output above. Check it was copied in full and has not expired."; }
 
 # 2. KV namespace: create it and write the id into wrangler.jsonc ourselves ------------------------
 CONFIG="wrangler.jsonc"
