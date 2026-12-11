@@ -64,6 +64,14 @@ Then give the assistant the instructions in [`docs/memory-skill.md`](docs/memory
 
 Node types: `event`, `project`, `decision`, `idea`, `person`, `note`. A title is up to 120 characters and a summary up to 1500; longer notes should be split into linked nodes.
 
+### 💾 Keeping memory when you don't have an always-on machine
+
+Memory lives in one local file (`data/memory.json` by default). On your own always-on machine that's all you need - it's a real disk, nothing erases it.
+
+If you instead run Octo-Arms on a free-tier cloud host (so you can reach it from your phone without owning a server), know this first: **free container hosts wipe their disk on every restart or spin-down from inactivity.** Without anything else, your memory would reset every time the host goes to sleep - which defeats the entire point of a persistent-memory assistant.
+
+The fix: set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free account at [upstash.com](https://upstash.com), no card needed for the free tier) in your `.env` or your host's environment variables. Every `memory_save`/`memory_link`/`memory_update`/`memory_delete` mirrors the file to Upstash in the background; on startup, Octo-Arms pulls the latest copy down before it starts accepting requests. The local file stays the source of truth for every read within a running session - the remote copy only matters across a restart. Leave both blank to disable this entirely; nothing changes for anyone running on their own machine.
+
 ## 🐙 Add an arm
 
 Copy [`arms/_example.js`](arms/_example.js) to `arms/yourthing.js`, edit it, restart. Each tool has a `name`, a `description` (tell the model when to use it and what it must never do), an `inputSchema` and a `handler`. Set `OCTO_ARMS_ARMS=memory,host` to load only some arms.

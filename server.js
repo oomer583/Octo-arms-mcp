@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const gate = require('./lib/gate');
+const remotemem = require('./lib/remotemem');
 
 // Optional .env file next to this script (KEY=value lines). Real environment variables win.
 (function loadEnv() {
@@ -48,6 +49,9 @@ function loadArms() {
 }
 const TOOLS = loadArms();
 const BY_NAME = new Map(TOOLS.map(t => [t.name, t]));
+// require() caches by resolved path, so this does not reload or re-run the
+// arm a second time; it just gets at the memory file path it already uses.
+const MEMORY_FILE = require('./arms/memory').FILE;
 
 const asContent = (r) => (Array.isArray(r) ? r : [{ type: 'text', text: String(r) }]);
 
@@ -151,8 +155,18 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, HOST, () => {
-  console.log('Octo-Arms ready on ' + HOST + ':' + PORT + ' with ' + TOOLS.length + ' tools');
-});
+(async () => {
+  if (remotemem.configured()) {
+    try {
+      const restored = await remotemem.pull(MEMORY_FILE);
+      console.log(restored ? 'Memory restored from remote store.' : 'Remote store configured but empty; starting fresh.');
+    } catch (e) {
+      console.error('Could not restore memory from remote store, starting from local file if present: ' + e.message);
+    }
+  }
+  server.listen(PORT, HOST, () => {
+    console.log('Octo-Arms ready on ' + HOST + ':' + PORT + ' with ' + TOOLS.length + ' tools');
+  });
+})();
 
 module.exports = { server };
