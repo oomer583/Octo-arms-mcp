@@ -1,6 +1,15 @@
+---
+name: octo-arms-memory
+description: Use when connected to an Octo-Arms MCP server and the user refers to something from the past ("remember", "where did we leave off"), asks you to save or recall something, or a task just finished with a standing permission to note it. Teaches when to call memory_search/memory_get vs. memory_save/memory_link/memory_update/memory_delete, and what never to store.
+---
+
 # Memory instructions for the assistant
 
-Paste this into your assistant's custom instructions, project instructions or skill. Octo-Arms gives the assistant the tools; this tells it how to use them.
+If you're reading this as a human: paste the text below the second `---` into your assistant's custom instructions or project instructions. Octo-Arms gives the assistant the tools; this tells it how to use them.
+
+If you're Claude and this file is in your skills folder: the frontmatter above is enough for you to find and load it when it applies - the instructions below are what to do once loaded.
+
+**Honesty note:** this has only been tested against Claude so far. MCP tool descriptions and instruction files like this one may be read differently by other assistants - if you try this with a different one, the project would like to know how it went (see the repo's README for where to report it).
 
 ---
 

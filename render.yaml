@@ -1,0 +1,33 @@
+# Render Blueprint: lets anyone deploy their own, fully isolated Octo-Arms
+# instance with one click (the "Deploy to Render" button in README.md).
+#
+# What's automatic:
+#   - OCTO_ARMS_SECRET and OCTO_ARMS_APPROVE_SECRET are generated for you,
+#     different values than anyone else who deploys this - you never see
+#     or type them, Render fills them in.
+#   - OCTO_ARMS_HOST and OCTO_ARMS_PORT come from the Dockerfile; nothing
+#     to set here.
+#
+# What still needs one human: the UPSTASH_REDIS_REST_URL/TOKEN pair below
+# are sync: false, so Render prompts for them right here in the one-click
+# deploy form - no account on Render's free tier can create a third-party
+# Upstash account for you, that part is unavoidable (see README's "Keeping
+# memory when you don't have an always-on machine"). Leave both blank if
+# you don't want this yet; the server runs fine without it, memory just
+# won't survive a restart on a free-tier host.
+services:
+  - type: web
+    name: octo-arms-mcp
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: OCTO_ARMS_SECRET
+        generateValue: true
+      - key: OCTO_ARMS_APPROVE_SECRET
+        generateValue: true
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false

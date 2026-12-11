@@ -27,7 +27,9 @@ npm run setup      # creates .env with two fresh random secrets (never overwrite
 node server.js
 ```
 
-You should see `Octo-Arms ready on 127.0.0.1:3333 with 15 tools`.
+Or, one command for all of the above plus installing deps, running the tests, and starting it: `curl -fsSL https://raw.githubusercontent.com/oomer583/Octo-arms-mcp/main/setup.sh | bash` (see [`setup.sh`](setup.sh)).
+
+You should see `Octo-Arms ready on 127.0.0.1:3333 with 17 tools`.
 
 The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_SECRET>`. You can also send `Authorization: Bearer <OCTO_ARMS_SECRET>` to `/mcp`. Treat it like a password.
 
@@ -35,7 +37,21 @@ The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_S
 
 Use any MCP client that supports remote HTTP servers. If your client runs on another machine (for example a hosted chat app), the server has to be reachable from the internet, which needs a tunnel such as Cloudflare Tunnel, Tailscale Funnel or ngrok. Read **Security** below first.
 
-Then give the assistant the instructions in [`docs/memory-skill.md`](docs/memory-skill.md). They teach it *when* to look things up, *when* to write, and what never to store. The tools alone are not enough: without those rules the assistant will not know to use memory at the right moment.
+Then give the assistant the memory instructions in [`docs/memory-skill.md`](docs/memory-skill.md) - paste its body into any assistant's custom instructions, or if you use Claude, drop the whole file into your skills folder as-is. They teach it *when* to look things up, *when* to write, and what never to store. The tools alone are not enough: without those rules the assistant will not know to use memory at the right moment. **Only tested against Claude so far** - other assistants may read MCP tool descriptions and these instructions differently; if you try one, we'd like to hear how it went.
+
+## ☁️ Running it without a server of your own
+
+Three different needs, three different answers - pick the one that's actually yours:
+
+- **"I just want it reachable from my phone too, not only when my laptop is open."** Deploy your own, fully separate instance to Render's free tier, one click:
+
+  [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/oomer583/Octo-arms-mcp)
+
+  This is your own private instance - nobody else's traffic touches it, nobody else sees your memory. Render generates your two secrets automatically. It will also ask for an Upstash URL and token (see below) in the same deploy screen - optional, but without it your memory resets every time the free instance spins down from inactivity. After it deploys, open the service's **Environment** page on Render to copy your generated `OCTO_ARMS_SECRET`.
+
+- **"My memory keeps resetting."** That's the free host wiping its disk on restart, not a bug. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free account at [upstash.com](https://upstash.com), no card needed) in your `.env` or host's environment variables. Every memory write mirrors to Upstash in the background; on startup, Octo-Arms pulls the latest copy down before it starts accepting requests. Leave both blank to disable this - nothing changes for anyone running on their own always-on machine, since a real disk never needed this in the first place.
+
+- **"I want to hand Octo-Arms to other people, each with their own isolated instance, without any of them touching my own kasa."** That's a different, heavier setup (one container per person, invite codes). See [`cloudflare/README.md`](cloudflare/README.md).
 
 ## 🛠️ Tools
 
@@ -53,6 +69,8 @@ Then give the assistant the instructions in [`docs/memory-skill.md`](docs/memory
 | `toolbox_status` | Tools in Octo-Arms's own tools folder and on the system (read-only) |
 | `toolbox_update` | Install or update a tool in Octo-Arms's own folder (approval needed) |
 | `toolbox_rollback` | Go back to the previous version (approval needed) |
+| `feature_list` | Names of the arms Octo-Arms already has (read-only) |
+| `feature_propose` | Propose a brand-new arm; code-scanned, staged for human review, approval needed |
 | `video_watch` | Send a video to your own video service; get a timestamped transcript and a 12-frame contact sheet (read-only) |
 | `webhook_send` | Send one JSON event to a configured URL (approval needed) |
 
@@ -63,6 +81,16 @@ Node types: `event`, `project`, `decision`, `idea`, `person`, `note`. A title is
 Copy [`arms/_example.js`](arms/_example.js) to `arms/yourthing.js`, edit it, restart. Each tool has a `name`, a `description` (tell the model when to use it and what it must never do), an `inputSchema` and a `handler`. Set `OCTO_ARMS_ARMS=memory,host` to load only some arms.
 
 If an arm changes something in the world (sends, deletes, posts, restarts), enforce the safety rules in code, with a required `confirm` argument and an allow-list, instead of trusting the tool description alone.
+
+## 🌱 Letting Octo-Arms propose its own arms
+
+`feature_propose` lets the model write a brand-new arm and hand it to you, instead of you copying `arms/_example.js` by hand. Three things all have to hold before the new arm ever runs:
+
+1. The tool's own description tells the model to refuse outright, and write nothing, if the feature would run an OS/shell command (`ipconfig`, `ping`, a terminal, `cmd`/`powershell`/`bash`, and so on) or reach outside what it needs.
+2. [`lib/selfdev.js`](lib/selfdev.js) scans the proposed code in JavaScript and rejects it, before anything is written, if it requires `child_process`, `vm`, `worker_threads` or `inspector`, calls `process.binding`, `eval`, or the `Function` constructor - the only ways Node code can run an OS command or arbitrary code. It also rejects code that does not parse or does not export `{ tools: [...] }`.
+3. What passes is written to a staging file under `<OCTO_ARMS_HOME>/pending-arms/` - nowhere near `arms/` yet - so you can open and read the whole thing yourself. Moving it into `arms/` goes through the same approval gate as `toolbox_update` (`feature_propose` → pending id → you approve on `/approve/<OCTO_ARMS_APPROVE_SECRET>`). A new arm still needs `node server.js` restarted afterwards to actually load, same as any arm you write by hand.
+
+Read the staged file before you approve it. The code scan blocks the obvious ways to reach the OS or run arbitrary code; it does not review the logic, and a careless or malicious arm could still do something unwise with the tools it does use (overwrite the wrong file, call an unexpected URL). Approving is a real code review, not a formality.
 
 ## 🩺 Error diagnosis without an AI inside Octo-Arms
 
