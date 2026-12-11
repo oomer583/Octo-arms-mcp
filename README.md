@@ -37,12 +37,11 @@ The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_S
 
 Use any MCP client that supports remote HTTP servers. If your client runs on another machine (for example a hosted chat app), the server has to be reachable from the internet, which needs a tunnel such as Cloudflare Tunnel, Tailscale Funnel or ngrok. Read **Security** below first.
 
-Then give the assistant two things, the same way for either - paste the body into any assistant's custom instructions, or if you use Claude, drop the whole file into your skills folder as-is:
+Then give the assistant one file - paste the body into any assistant's custom instructions, or if you use Claude, drop it into your skills folder as-is:
 
-- [`docs/octo-arms-skill.md`](docs/octo-arms-skill.md) - the general map of the whole toolset: which tool to reach for, how the approval gate works, how to propose a new arm well.
-- [`docs/memory-skill.md`](docs/memory-skill.md) - the detail on memory specifically: *when* to look things up, *when* to write, what never to store.
+- [`docs/octo-arms-skill.md`](docs/octo-arms-skill.md) - the whole map: which tool to reach for, memory specifically (*when* to look things up, *when* to write, what never to store), how the approval gate works, and how to propose a new arm well.
 
-The tools alone are not enough: without these, the assistant will not know to use memory at the right moment, will show you code instead of proposing it as an arm, or won't know what to do when something comes back `NOT EXECUTED`. As arms get added at runtime, their own usage notes build up in [`docs/arms-skill.md`](docs/arms-skill.md) too - the skill above points to it, you don't need to add it separately. **Only tested against Claude so far** - other assistants may read MCP tool descriptions and these instructions differently; if you try one, we'd like to hear how it went.
+The tools alone are not enough: without this, the assistant will not know to use memory at the right moment, will show you code instead of proposing it as an arm, or won't know what to do when something comes back `NOT EXECUTED`. As arms get added at runtime, their own usage notes build up in [`docs/arms-skill.md`](docs/arms-skill.md) too - the skill above points to it, you don't need to add it separately. **Only tested against Claude so far** - other assistants may read MCP tool descriptions and these instructions differently; if you try one, we'd like to hear how it went.
 
 ## ☁️ Running it without a server of your own
 
