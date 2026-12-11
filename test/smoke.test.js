@@ -41,7 +41,7 @@ before(async () => {
   });
   await new Promise((r) => receiver.listen(0, '127.0.0.1', r));
   child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, OCTO_ARMS_SECRET: SECRET, OCTO_ARMS_PORT: String(PORT), OCTO_ARMS_APPROVE_SECRET: APPROVE, OCTO_ARMS_LOG_DIRS: LOGS, OCTO_ARMS_HOME: path.join(DIR, 'home'), OCTO_ARMS_WEBHOOK_URL: 'http://127.0.0.1:' + receiver.address().port + '/hook', OCTO_ARMS_MEMORY_FILE: path.join(DIR, 'memory.json'), OCTO_ARMS_ENV: path.join(DIR, 'none.env') },
+    env: { ...process.env, OCTO_ARMS_SECRET: SECRET, OCTO_ARMS_PORT: String(PORT), OCTO_ARMS_APPROVE_SECRET: APPROVE, OCTO_ARMS_LOG_DIRS: LOGS, OCTO_ARMS_HOME: path.join(DIR, 'home'), OCTO_ARMS_WEBHOOK_URL: 'http://127.0.0.1:' + receiver.address().port + '/hook', OCTO_ARMS_PUBLIC_URL: base, OCTO_ARMS_MEMORY_FILE: path.join(DIR, 'memory.json'), OCTO_ARMS_ENV: path.join(DIR, 'none.env') },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve, reject) => {
@@ -147,12 +147,33 @@ const approve = async (body, secret = APPROVE) => {
   return { status: r.status, body: r.status === 200 ? await r.json() : null };
 };
 
+// The approval-needed push notification (lib/notify.js) is deliberately fire-and-forget -
+// it must never delay the tool call it's reporting on - so it can land a tick or two after
+// the HTTP response the test already has. Poll briefly instead of asserting immediately.
+async function waitForReceived(n, timeoutMs = 2000) {
+  const start = Date.now();
+  while (received.length < n) {
+    if (Date.now() - start > timeoutMs) break;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  return received.length;
+}
+
 test('gate: a gated tool does not run until a human approves', async () => {
   const res = await call('webhook_send', { event: 'make_video', payload: { script: 'hello' } });
   const t = text(res);
   assert.match(t, /NOT EXECUTED/);
   const id = t.match(/id ([0-9a-f]{8})/)[1];
-  assert.strictEqual(received.length, 0, 'nothing may be sent before approval');
+  // proposing it fires a push notification (lib/notify.js) right away, over the same
+  // webhook config - that's the one entry allowed before approval, and it must carry
+  // the one-tap links (OCTO_ARMS_PUBLIC_URL is set in this test's env), not the payload.
+  // It is deliberately fire-and-forget (must never delay the propose() response), so wait
+  // briefly for it rather than asserting the instant the HTTP response comes back.
+  assert.strictEqual(await waitForReceived(1), 1, 'only the approval-needed notification may be sent before approval');
+  assert.strictEqual(received[0].event, 'approval_needed');
+  assert.strictEqual(received[0].payload.id, id);
+  assert.ok(received[0].payload.approve_url.endsWith('/approve/' + APPROVE + '/' + id + '/yes'));
+  assert.ok(received[0].payload.deny_url.endsWith('/approve/' + APPROVE + '/' + id + '/no'));
   assert.strictEqual(JSON.parse(text(await call('approval_status', { id }))).state, 'pending');
 
   const list = await approve({ action: 'list' });
@@ -160,30 +181,31 @@ test('gate: a gated tool does not run until a human approves', async () => {
 
   const done = await approve({ action: 'approve', id });
   assert.strictEqual(done.body.state, 'done');
-  assert.strictEqual(received.length, 1);
-  assert.strictEqual(received[0].event, 'make_video');
-  assert.deepStrictEqual(received[0].payload, { script: 'hello' });
-  assert.strictEqual(received[0].approval_id, id);
+  assert.strictEqual(received.length, 2);
+  assert.strictEqual(received[1].event, 'make_video');
+  assert.deepStrictEqual(received[1].payload, { script: 'hello' });
+  assert.strictEqual(received[1].approval_id, id);
 
   const again = await approve({ action: 'approve', id });
   assert.strictEqual(again.body.ok, false, 'single use');
-  assert.strictEqual(received.length, 1);
+  assert.strictEqual(received.length, 2);
 });
 
 test('gate: deny cancels, and the model secret cannot approve', async () => {
   const before = received.length;
   const id = text(await call('webhook_send', { event: 'x' })).match(/id ([0-9a-f]{8})/)[1];
+  assert.strictEqual(await waitForReceived(before + 1), before + 1, 'the approval-needed notification still fires');
   // the model's own secret must not open the approval channel
   const forged = await approve({ action: 'approve', id }, SECRET);
   assert.strictEqual(forged.status, 404);
   const wrong = await approve({ action: 'approve', id }, 'y'.repeat(48));
   assert.strictEqual(wrong.status, 404);
-  assert.strictEqual(received.length, before);
+  assert.strictEqual(received.length, before + 1, 'forged attempts run nothing');
   const denied = await approve({ action: 'deny', id });
   assert.strictEqual(denied.body.state, 'denied');
   const late = await approve({ action: 'approve', id });
   assert.strictEqual(late.body.ok, false);
-  assert.strictEqual(received.length, before);
+  assert.strictEqual(received.length, before + 1, 'a denied action never runs');
 });
 
 test('gate: webhook input is validated', async () => {
@@ -193,11 +215,52 @@ test('gate: webhook input is validated', async () => {
   assert.strictEqual(arr.isError, true);
 });
 
-test('gate: approval route rejects GET and unknown actions', async () => {
-  const get = await fetch(base + '/approve/' + APPROVE, { method: 'GET' });
-  assert.strictEqual(get.status, 405);
+test('gate: unknown POST actions are rejected', async () => {
   const odd = await approve({ action: 'run-everything' });
   assert.strictEqual(odd.body.ok, false);
+});
+
+test('gate: GET one-tap links let a human review, approve or deny from a phone', async () => {
+  const before = received.length;
+  const id = text(await call('webhook_send', { event: 'tap-test', payload: { n: 1 } })).match(/id ([0-9a-f]{8})/)[1];
+  assert.strictEqual(await waitForReceived(before + 1), before + 1);
+  const { approve_url, deny_url, review_url } = received[before].payload;
+
+  // wrong secret in the path must 404, same as the POST channel
+  const forged = await fetch(base + '/approve/' + 'z'.repeat(48) + '/' + id, { method: 'GET' });
+  assert.strictEqual(forged.status, 404);
+
+  // the review link is read-only: it shows the full args, and does not decide anything
+  const review = await fetch(review_url);
+  assert.strictEqual(review.status, 200);
+  const detail = await review.json();
+  assert.strictEqual(detail.tool, 'webhook_send');
+  assert.strictEqual(detail.state, 'pending');
+  assert.deepStrictEqual(detail.args, { event: 'tap-test', payload: { n: 1 } });
+
+  // tapping deny cancels it, same as the POST channel would
+  const denied = await fetch(deny_url);
+  assert.strictEqual(denied.status, 200);
+  assert.match(await denied.text(), /Denied/);
+  assert.strictEqual(JSON.parse(text(await call('approval_status', { id }))).state, 'denied');
+  assert.strictEqual(received.length, before + 1, 'a denied action never runs');
+
+  // a second tap on an already-decided id is harmless, not a second action
+  const again = await fetch(approve_url);
+  assert.match(await again.text(), /Error|already/);
+  assert.strictEqual(received.length, before + 1);
+});
+
+test('gate: GET approve link actually runs the action, exactly once', async () => {
+  const before = received.length;
+  const id = text(await call('webhook_send', { event: 'tap-approve', payload: { n: 2 } })).match(/id ([0-9a-f]{8})/)[1];
+  await waitForReceived(before + 1);
+  const { approve_url } = received[before].payload;
+  const approved = await fetch(approve_url);
+  assert.strictEqual(approved.status, 200);
+  assert.match(await approved.text(), /Approved/);
+  assert.strictEqual(received.length, before + 2);
+  assert.strictEqual(received[before + 1].event, 'tap-approve');
 });
 
 const FF_ERR = [
