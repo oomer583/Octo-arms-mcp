@@ -40,7 +40,6 @@ You should see `Octo-Arms ready on 127.0.0.1:3333 with 17 tools`. The setup prin
   [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/oomer583/Octo-arms-mcp)
 
 - **"My memory keeps resetting" (or a self-added arm disappeared).** That's the free host wiping its disk on restart, not a bug. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free account at [upstash.com](https://upstash.com), no card needed). Every memory write, and every arm approved via `feature_propose`, mirrors to Upstash in the background; on startup, Octo-Arms pulls the latest copy of both down first. Leave both blank on your own always-on machine - a real disk never needed this.
-- **"I want to hand Octo-Arms to other people, each with their own isolated instance."** A different, heavier setup (one container per person, invite codes) - see [`cloudflare/README.md`](cloudflare/README.md).
 
 ## 🛠️ Tools
 
@@ -130,6 +129,14 @@ https://octo-arms-mcp.onrender.com/mcp/demo
 ```
 
 It's scoped server-side to exactly `feature_propose`, `feature_list` and `approval_status` - nothing else (memory, webhook, toolbox) is reachable from it. A visit, or a call, runs the identical pipeline described in **Growing itself** above - nothing submitted there ever actually executes, it only ever reaches "waiting for human approval." Rate-limited per IP (`OCTO_ARMS_DEMO_RATE_LIMIT`, default 5 per 15 minutes) so it can't be used to spam the real approval webhook.
+
+**We recommend installing Octo-Arms on your own computer or server rather than relying on this.** What's above is a demo, put up for this hackathon so a judge can try something real without setting anything up - it is not how Octo-Arms is meant to run day to day. Being honest about what a shared, free-tier demo costs you that your own install wouldn't:
+
+- **The first request after a while can be slow.** The free host spins the container down after inactivity; waking it back up can take something like 30-60 seconds before it answers at all. Your own machine or a paid host never sleeps, so this delay doesn't exist there.
+- **It's shared with everyone else trying the demo right now**, not just you - including the rate limit (5 proposals per 15 minutes, per address) and the approval queue. Your own install is yours alone.
+- **Only `feature_propose`, `feature_list` and `approval_status` are reachable** here, by design (see **Safety** above) - memory, the webhook arm, and everything else in the **Tools** table only exist on a real connection with your own secret.
+- **Memory and self-added arms go through Upstash's free-tier Redis over the network** instead of a local file, so every read/write on the demo has extra round-trip latency a real disk doesn't have - and depends on a third party's free tier staying up.
+- None of this is a bug in the code above; it's what a free, shared, public demo environment costs. Run it yourself and all of it goes away.
 
 ## 🧪 Tests, credits, license
 
