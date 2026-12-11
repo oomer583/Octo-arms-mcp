@@ -31,25 +31,27 @@ Or, one command for all of the above plus installing deps, running the tests, an
 
 You should see `Octo-Arms ready on 127.0.0.1:3333 with 17 tools`.
 
-Want to hand Octo-Arms to other people, each in their own isolated instance with their own memory, without any of them touching your own kasa? See [`cloudflare/README.md`](cloudflare/README.md) - an invite code in, a private MCP URL out, one container per person.
-
-### ☁️ No machine of your own? Deploy your own copy for free
-
-If you don't have an always-on computer or server (so you want to reach your assistant from your phone too, not just when your laptop happens to be open), deploy your own, fully separate instance to Render's free tier:
-
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/oomer583/Octo-arms-mcp)
-
-This is your own private instance - nobody else's traffic touches it, nobody else sees your memory. Render generates your two secrets for you automatically. The one thing it will ask you for is an Upstash URL and token (free, no card - see "Keeping memory when you don't have an always-on machine" below); that one step can't be automated away because it means signing up for a separate free service, but it's two copy-pastes in the same deploy screen, nothing to go hunting for afterward. Skip it and the server still runs fine - memory just won't survive the free instance spinning down from inactivity.
-
-After it deploys, open the service's **Environment** page on Render to copy your generated `OCTO_ARMS_SECRET` - that's what goes in your MCP client, the same way as the local quick start above.
-
 The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_SECRET>`. You can also send `Authorization: Bearer <OCTO_ARMS_SECRET>` to `/mcp`. Treat it like a password.
 
 ### 🔌 Connect an AI assistant
 
 Use any MCP client that supports remote HTTP servers. If your client runs on another machine (for example a hosted chat app), the server has to be reachable from the internet, which needs a tunnel such as Cloudflare Tunnel, Tailscale Funnel or ngrok. Read **Security** below first.
 
-Then give the assistant the instructions in [`docs/memory-skill.md`](docs/memory-skill.md). They teach it *when* to look things up, *when* to write, and what never to store. The tools alone are not enough: without those rules the assistant will not know to use memory at the right moment.
+Then give the assistant the memory instructions in [`docs/memory-skill.md`](docs/memory-skill.md) - paste its body into any assistant's custom instructions, or if you use Claude, drop the whole file into your skills folder as-is. They teach it *when* to look things up, *when* to write, and what never to store. The tools alone are not enough: without those rules the assistant will not know to use memory at the right moment. **Only tested against Claude so far** - other assistants may read MCP tool descriptions and these instructions differently; if you try one, we'd like to hear how it went.
+
+## ☁️ Running it without a server of your own
+
+Three different needs, three different answers - pick the one that's actually yours:
+
+- **"I just want it reachable from my phone too, not only when my laptop is open."** Deploy your own, fully separate instance to Render's free tier, one click:
+
+  [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/oomer583/Octo-arms-mcp)
+
+  This is your own private instance - nobody else's traffic touches it, nobody else sees your memory. Render generates your two secrets automatically. It will also ask for an Upstash URL and token (see below) in the same deploy screen - optional, but without it your memory resets every time the free instance spins down from inactivity. After it deploys, open the service's **Environment** page on Render to copy your generated `OCTO_ARMS_SECRET`.
+
+- **"My memory keeps resetting."** That's the free host wiping its disk on restart, not a bug. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free account at [upstash.com](https://upstash.com), no card needed) in your `.env` or host's environment variables. Every memory write mirrors to Upstash in the background; on startup, Octo-Arms pulls the latest copy down before it starts accepting requests. Leave both blank to disable this - nothing changes for anyone running on their own always-on machine, since a real disk never needed this in the first place.
+
+- **"I want to hand Octo-Arms to other people, each with their own isolated instance, without any of them touching my own kasa."** That's a different, heavier setup (one container per person, invite codes). See [`cloudflare/README.md`](cloudflare/README.md).
 
 ## 🛠️ Tools
 
@@ -73,14 +75,6 @@ Then give the assistant the instructions in [`docs/memory-skill.md`](docs/memory
 | `webhook_send` | Send one JSON event to a configured URL (approval needed) |
 
 Node types: `event`, `project`, `decision`, `idea`, `person`, `note`. A title is up to 120 characters and a summary up to 1500; longer notes should be split into linked nodes.
-
-### 💾 Keeping memory when you don't have an always-on machine
-
-Memory lives in one local file (`data/memory.json` by default). On your own always-on machine that's all you need - it's a real disk, nothing erases it.
-
-If you instead run Octo-Arms on a free-tier cloud host (so you can reach it from your phone without owning a server), know this first: **free container hosts wipe their disk on every restart or spin-down from inactivity.** Without anything else, your memory would reset every time the host goes to sleep - which defeats the entire point of a persistent-memory assistant.
-
-The fix: set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free account at [upstash.com](https://upstash.com), no card needed for the free tier) in your `.env` or your host's environment variables. Every `memory_save`/`memory_link`/`memory_update`/`memory_delete` mirrors the file to Upstash in the background; on startup, Octo-Arms pulls the latest copy down before it starts accepting requests. The local file stays the source of truth for every read within a running session - the remote copy only matters across a restart. Leave both blank to disable this entirely; nothing changes for anyone running on their own machine.
 
 ## 🐙 Add an arm
 
