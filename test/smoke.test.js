@@ -53,6 +53,12 @@ before(async () => {
 
 after(() => { if (child) child.kill(); if (receiver) receiver.close(); fs.rmSync(DIR, { recursive: true, force: true }); });
 
+test('GET /health answers 200 with no secret needed', async () => {
+  const r = await fetch(base + '/health');
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(await r.text(), 'ok');
+});
+
 test('rejects wrong secret and wrong method', async () => {
   const bad = await rpc('ping', {}, base + '/mcp/' + 'x'.repeat(48));
   assert.strictEqual(bad.status, 404);
@@ -76,7 +82,7 @@ test('initialize and tools/list', async () => {
   assert.strictEqual(init.body.result.serverInfo.name, 'octo-arms');
   const list = await rpc('tools/list', {});
   const names = list.body.result.tools.map(t => t.name).sort();
-  assert.deepStrictEqual(names, ['approval_status', 'diagnose_error', 'diagnose_log', 'host_status', 'memory_delete', 'memory_get', 'memory_link', 'memory_save', 'memory_search', 'memory_update', 'toolbox_rollback', 'toolbox_status', 'toolbox_update', 'video_watch', 'webhook_send']);
+  assert.deepStrictEqual(names, ['approval_status', 'diagnose_error', 'diagnose_log', 'feature_list', 'feature_propose', 'host_status', 'memory_delete', 'memory_get', 'memory_link', 'memory_save', 'memory_search', 'memory_update', 'toolbox_rollback', 'toolbox_status', 'toolbox_update', 'video_watch', 'webhook_send']);
 });
 
 test('memory: save, duplicate, search, link, get, update, delete', async () => {

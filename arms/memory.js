@@ -3,6 +3,7 @@
 // Nodes (events, projects, decisions, ideas, people, notes) connected by named links.
 const fs = require('fs');
 const path = require('path');
+const remote = require('../lib/remotemem');
 
 const TYPES = ['event', 'project', 'decision', 'idea', 'person', 'note'];
 const FILE = process.env.OCTO_ARMS_MEMORY_FILE || path.join(process.cwd(), 'data', 'memory.json');
@@ -26,8 +27,9 @@ function read() {
 
 function write(g) {
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
+  const text = JSON.stringify(g, null, 1);
   const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(g, null, 1), 'utf8');
+  fs.writeFileSync(tmp, text, 'utf8');
   try { // one backup per day
     const bak = FILE + '.bak';
     const today = new Date().toISOString().slice(0, 10);
@@ -36,6 +38,12 @@ function write(g) {
     }
   } catch { /* backup is best effort */ }
   fs.renameSync(tmp, FILE);
+  // Mirror to the remote store (if configured) so memory survives a host
+  // whose own disk gets wiped on restart. The local write above already
+  // happened and is never undone by a failure here.
+  if (remote.configured()) {
+    remote.push(text).catch((e) => console.error('Remote memory sync failed (local copy is safe): ' + e.message));
+  }
 }
 
 // Writes run one at a time so two calls cannot corrupt the file.
@@ -236,4 +244,4 @@ const tools = [
   },
 ];
 
-module.exports = { tools };
+module.exports = { tools, FILE };
