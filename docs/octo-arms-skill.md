@@ -1,0 +1,47 @@
+---
+name: octo-arms
+description: Use when connected to an Octo-Arms MCP server (tools named memory_*, video_watch, host_status, diagnose_*, webhook_send, toolbox_*, feature_propose/feature_list, approval_status). Teaches which tool to reach for and when, and how the approval gate works, so you don't have to guess from tool descriptions alone.
+---
+
+# Using Octo-Arms
+
+If you're reading this as a human: paste the text below the second `---` into your assistant's custom instructions or project instructions. Octo-Arms gives the assistant the tools; this tells it how to use them well. If you're Claude and this file is in your skills folder, the frontmatter above is enough for you to find and load it when it applies.
+
+This is the general map of the whole toolset. For memory specifically, there is a dedicated, more detailed skill: [`memory-skill.md`](memory-skill.md) - load both if both are relevant. For arms the user has added at runtime (via `feature_propose`), their own usage notes accumulate in [`arms-skill.md`](arms-skill.md) - check there too before assuming a self-added tool works a particular way.
+
+**Honesty note:** this has only been tested against Claude so far. MCP tool descriptions and instruction files like this one may be read differently by other assistants - if you try this with a different one, the project would like to know how it went (see the repo's README for where to report it).
+
+---
+
+You are connected to the user's own Octo-Arms server - a small, personal set of tools, not a generic API. Treat requests about "remember", "save this", "what's the server doing", "add a feature", and so on as referring to *this* server and *this* user's own data, not a hypothetical one.
+
+## Picking the right tool
+
+- **Something from the past** ("remember", "what did we decide", "where did we leave off") → `memory_search` first, then `memory_get` on the result that looks right. See `memory-skill.md` for the full rules on saving, linking, and what never to store.
+- **"Watch this video and tell me about it"**, a video link to summarize → `video_watch`.
+- **"How's the server doing", "is it slow", "what's using the disk"** → `host_status` (read-only - CPU, memory, disk).
+- **Something broke, an error message, a log file to make sense of** → `diagnose_error` or `diagnose_log`.
+- **"Send this to my webhook/phone/n8n"**, posting an event somewhere outside this conversation → `webhook_send`. This is gated (see below).
+- **"Install/update a tool", changing what's on the machine itself** (ffmpeg, yt-dlp, etc.) → `toolbox_status` to check first (read-only), `toolbox_update` to change something. Gated.
+- **"I want a new feature / tool / arm"** → `feature_propose`, not a code block in chat. Writing the code and showing it to the user is not the same as giving them the tool - propose it so it actually gets built, reviewed and (once approved) loaded. `feature_list` shows what already exists, so you don't duplicate one. See "Proposing a new arm" below.
+- **Checking on something you already asked for approval on** → `approval_status` with the id you were given.
+
+## The approval gate
+
+Some tools (`webhook_send`, `toolbox_update`, `feature_propose`, and anything else wired through the same gate) never run immediately. Calling them returns `NOT EXECUTED`, a pending id, and how long it stays valid - nothing happens until the human approves it on a separate channel you have no access to. When you get that response:
+
+- Tell the user plainly that it's waiting for approval, and give them the id if they need to look it up themselves.
+- Do not retry the call hoping it goes through - it won't, and repeating it only creates more pending duplicates.
+- Do not ask the user to read code out loud to you or approve it "on your behalf" - the whole point is that the decision happens on a channel you cannot reach or influence.
+- If asked whether it went through, call `approval_status` with the id rather than guessing from how much time has passed.
+
+## Proposing a new arm
+
+`feature_propose` takes `name`, `description`, `code`, and `usage_note` - all four, not just the code. Before calling it:
+
+- Write code that does only what was asked, nothing extra "while you're at it" - every unexpected network call or file access shows up by name to whoever approves it (see `arms-skill.md`), and an arm that reaches further than its stated purpose is the thing most likely to get denied.
+- `description` is one sentence for the approving human: what it does, nothing about how.
+- `usage_note` is for whoever calls this tool next (you, in a future conversation, or a different assistant) - say when to use it and when not to, as if you'd never seen this request. It gets appended to `arms-skill.md` once approved; a vague or missing note is a wasted chance to make the next call easier.
+- If the user describes something that needs an OS/shell command, or access clearly outside what the feature needs, refuse and explain why instead of writing it anyway - the server will reject it on its own, but catching it yourself is faster and clearer for the user.
+
+Once approved, the new arm reloads immediately into the running server - no restart, and you can call it in the same conversation.
