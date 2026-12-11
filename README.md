@@ -14,7 +14,7 @@
 - 📦 **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
 - 🔒 **Safe by default.** Listens on `127.0.0.1`, requires a long secret, limits request size, and refuses to store anything that looks like a password or API key.
 
-> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. The server, the arms, the approval gate and the setup script are covered by 63 tests (`npm test`).
+> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. The server, the arms, the approval gate and the setup script are covered by 66 tests (`npm test`).
 
 ## 🚀 Quick start
 
@@ -98,6 +98,10 @@ The normal way to give Octo-Arms a new tool is to ask whatever AI you have conne
 **It also writes down how to use it.** `feature_propose` requires a `usage_note` alongside the code: a short paragraph, written by the proposing AI, on when and how to call the new tool. Once approved, that note is appended to [`docs/arms-skill.md`](docs/arms-skill.md) under a heading with the arm's name - a single, growing file of "what every self-added arm is for," meant to be read (or loaded as a skill, if you use Claude) alongside each tool's own one-line description. Treat it the way you'd treat any other AI-written text in the repo: a claim to weigh, not an instruction to trust blindly - the tool's own `inputSchema` and `description`, shown in `tools/list`, are what actually governs what it accepts and does.
 
 **It survives a restart too, not just a reload.** Hot-reload covers the already-running process; a self-added arm's file on disk is a different problem on a free-tier host, whose filesystem gets wiped on every spin-down-from-inactivity restart (only what's baked into the git image survives that). `lib/remotearms.js` mirrors each approved arm's code to the same Upstash store `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` already use for the memory graph (see below) - nothing extra to configure if you've already set those for memory. On startup, before the server loads any arms, it restores every previously-approved arm from there first. Skip this entirely on your own always-on machine; a real disk never loses the file in the first place.
+
+## 👀 Public demo (no secret needed)
+
+`/demo` is a single unauthenticated page - no `OCTO_ARMS_SECRET`, no header, nothing special to access it, by design, for situations where a link *can't* require special permission (a hackathon's "try it out" field, a reviewer who won't set up a header). It can do exactly one thing: propose a new arm, through the identical pipeline a connected AI triggers (stage → static scan → sandbox run → human approval gate) - nothing submitted there ever actually executes, it only ever reaches "waiting for approval," same as everywhere else. No other tool (memory, host status, webhook, toolbox) is reachable from it. `GET /demo/tools` lists the real tool names and descriptions (no schemas, nothing sensitive); `POST /demo/propose` runs the pipeline and returns the static scan and sandbox findings in plain English, same as the push notification would show. Rate-limited per IP (`OCTO_ARMS_DEMO_RATE_LIMIT`, default 5 per 15 minutes) so a public link can't be used to spam the real approval webhook.
 
 ## 🐙 Writing an arm by hand
 

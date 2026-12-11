@@ -404,3 +404,68 @@ test('toolbox: update is gated, nothing is installed until approved, deny cancel
   const st = JSON.parse(text(await call('toolbox_status', {})));
   assert.strictEqual(st.tools.deno.toolbox_current, null);
 });
+
+// The /demo/* tests run last in this file on purpose: they fire real approval_needed
+// webhook notifications, and earlier tests in this file assert on exact received.length
+// counts - running these after all of that keeps those assertions unaffected.
+
+async function denyFromResult(resultText) {
+  const m = /id ([a-f0-9]+)/.exec(String(resultText));
+  if (m) await fetch(base + '/approve/' + APPROVE + '/' + m[1] + '/no');
+}
+
+test('GET /demo serves the public page with no secret, and /demo/tools lists real tools', async () => {
+  const page = await fetch(base + '/demo');
+  assert.strictEqual(page.status, 200);
+  assert.match(await page.text(), /Octo-Arms/);
+
+  const tools = await fetch(base + '/demo/tools');
+  assert.strictEqual(tools.status, 200);
+  const data = await tools.json();
+  assert.ok(data.tools.some((t) => t.name === 'feature_propose'));
+  // Descriptions only - no inputSchema, no secrets, nothing from arms/memory.js's data.
+  assert.ok(!('inputSchema' in data.tools[0]));
+});
+
+test('POST /demo/propose runs the real pipeline with no secret, and only exposes feature_propose', async () => {
+  const code = "module.exports = { tools: [{ name: 'demopub1', description: 'd', inputSchema: { type: 'object', properties: {} }, handler: async () => 'hi' }] };";
+  const r = await fetch(base + '/demo/propose', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'demopub1_arm', description: 'demo', code, usage_note: 'call it' }),
+  });
+  assert.strictEqual(r.status, 200);
+  const body = await r.json();
+  assert.match(body.result, /NOT EXECUTED/);
+  assert.ok(Array.isArray(body.static_scan));
+  assert.ok(Array.isArray(body.sandbox));
+  await denyFromResult(body.result); // clean up: never let it land in arms/
+
+  // Only feature_propose is reachable from the public demo - whatever name is sent in the
+  // body, it is still feature_propose that runs (there is no tool-name field for /demo to
+  // dispatch on at all, unlike /mcp's tools/call).
+  const other = await fetch(base + '/demo/propose', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'whatever', description: 'd', code: 'module.exports = { tools: [] };', usage_note: 'n' }),
+  });
+  assert.strictEqual(other.status, 200);
+  const otherBody = await other.json();
+  await denyFromResult(otherBody.result);
+});
+
+test('POST /demo/propose is rate-limited per address (default: 5 per 15 min)', async () => {
+  const attempt = () => fetch(base + '/demo/propose', {
+    method: 'POST',
+    // A dedicated fake address so this test's count never shares a bucket with any other test's.
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.9' },
+    body: JSON.stringify({ name: 'ratelimited_arm', description: 'd', code: 'module.exports = { tools: [] };', usage_note: 'n' }),
+  });
+  for (let i = 0; i < 5; i++) {
+    const r = await attempt();
+    assert.strictEqual(r.status, 200, 'request ' + (i + 1) + ' of 5 should be allowed');
+    await denyFromResult((await r.clone().json().catch(() => ({}))).result);
+  }
+  const sixth = await attempt();
+  assert.strictEqual(sixth.status, 429);
+});

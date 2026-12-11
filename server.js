@@ -163,6 +163,77 @@ async function approvalGet(res, parts) {
   return res.end((decision === 'yes' ? 'Approved' : 'Denied') + ' (' + out.state + ').' + (out.result ? '\n' + out.result : ''));
 }
 
+// ---------- public, unauthenticated demo ----------
+// Why this exists: some submission processes (hackathon judging, for one) explicitly
+// forbid a "try it out" link that needs a secret or special permission to open - but a
+// judge still has to be able to see this thing actually work, not just watch a video.
+// This gives them exactly one real capability, with no secret at all: proposing a new
+// arm. It runs through the IDENTICAL pipeline a connected AI would trigger (stage,
+// static scan, sandbox, approval gate) - nothing submitted here ever actually executes
+// on the real server, it only ever gets as far as "waiting for human approval", same as
+// every other feature_propose call. The two other main-secret tools (memory_*, host
+// status, etc.) are deliberately NOT reachable from here.
+const DEMO_HTML = fs.readFileSync(path.join(__dirname, 'public', 'demo.html'), 'utf8');
+const demoHits = new Map(); // ip -> timestamps (ms), so a public page can't spam the real approval webhook
+function demoRateLimited(req) {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+  const windowMs = 15 * 60 * 1000;
+  const max = Number(process.env.OCTO_ARMS_DEMO_RATE_LIMIT) || 5;
+  const now = Date.now();
+  const hits = (demoHits.get(ip) || []).filter((t) => now - t < windowMs);
+  if (hits.length >= max) { demoHits.set(ip, hits); return true; }
+  hits.push(now);
+  demoHits.set(ip, hits);
+  return false;
+}
+
+async function demoRoute(req, res, urlPath) {
+  if (urlPath === '/demo' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end(DEMO_HTML);
+  }
+  if (urlPath === '/demo/tools' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({ tools: TOOLS.map(({ name, description }) => ({ name, description })) }));
+  }
+  if (urlPath === '/demo/propose' && req.method === 'POST') {
+    if (demoRateLimited(req)) {
+      res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'Too many demo proposals from this address recently - try again in a few minutes.' }));
+    }
+    let body = '';
+    for await (const chunk of req) { body += chunk; if (body.length > MAX_BODY) break; }
+    let args;
+    try { args = JSON.parse(body); } catch { args = null; }
+    const tool = BY_NAME.get('feature_propose');
+    if (!args || !tool) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'feature_propose is unavailable right now, or the request body was not valid JSON.' }));
+    }
+    try {
+      const result = await tool.handler({
+        name: String(args.name || ''),
+        description: String(args.description || ''),
+        code: String(args.code || ''),
+        usage_note: String(args.usage_note || ''),
+      });
+      const m = /id ([a-f0-9]+)/.exec(String(result));
+      const detail = m ? gate.detail(m[1]) : null;
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({
+        result,
+        static_scan: detail && detail.args ? detail.args.touches : undefined,
+        sandbox: detail && detail.args ? detail.args.sandbox : undefined,
+      }));
+    } catch (e) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ result: 'Error: ' + e.message }));
+    }
+  }
+  res.writeHead(404);
+  return res.end();
+}
+
 const server = http.createServer((req, res) => {
   // Unauthenticated on purpose: a liveness probe (e.g. a Cloudflare Container's
   // readiness check) needs to reach this before it has any secret. Leaks nothing.
@@ -170,6 +241,8 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
   }
+  const urlPath = req.url.split('?')[0].replace(/\/+$/, '') || '/';
+  if (urlPath === '/demo' || urlPath.startsWith('/demo/')) return demoRoute(req, res, urlPath);
   const approvalParts_ = approvalParts(req);
   const isApproval = approvalParts_ !== null;
   if (!isApproval && !authorized(req)) { res.writeHead(404); return res.end(); }
