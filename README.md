@@ -14,7 +14,7 @@
 - 📦 **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
 - 🔒 **Safe by default.** Listens on `127.0.0.1`, requires a long secret, limits request size, and refuses to store anything that looks like a password or API key.
 
-> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. The server, the arms, the approval gate and the setup script are covered by 58 tests (`npm test`).
+> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. The server, the arms, the approval gate and the setup script are covered by 63 tests (`npm test`).
 
 ## 🚀 Quick start
 
@@ -54,7 +54,7 @@ Three different needs, three different answers - pick the one that's actually yo
 
   This is your own private instance - nobody else's traffic touches it, nobody else sees your memory. Render generates your two secrets automatically. It will also ask for an Upstash URL and token (see below) in the same deploy screen - optional, but without it your memory resets every time the free instance spins down from inactivity. After it deploys, open the service's **Environment** page on Render to copy your generated `OCTO_ARMS_SECRET`.
 
-- **"My memory keeps resetting."** That's the free host wiping its disk on restart, not a bug. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free account at [upstash.com](https://upstash.com), no card needed) in your `.env` or host's environment variables. Every memory write mirrors to Upstash in the background; on startup, Octo-Arms pulls the latest copy down before it starts accepting requests. Leave both blank to disable this - nothing changes for anyone running on their own always-on machine, since a real disk never needed this in the first place.
+- **"My memory keeps resetting" (or a self-added arm disappeared).** That's the free host wiping its disk on restart, not a bug. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free account at [upstash.com](https://upstash.com), no card needed) in your `.env` or host's environment variables. Every memory write mirrors to Upstash in the background, and so does every arm approved via `feature_propose`; on startup, Octo-Arms pulls the latest copy of both down before it starts accepting requests. Leave both blank to disable this - nothing changes for anyone running on their own always-on machine, since a real disk never needed this in the first place.
 
 - **"I want to hand Octo-Arms to other people, each with their own isolated instance, without any of them touching my own kasa."** That's a different, heavier setup (one container per person, invite codes). See [`cloudflare/README.md`](cloudflare/README.md).
 
@@ -96,6 +96,8 @@ The normal way to give Octo-Arms a new tool is to ask whatever AI you have conne
 **Approving it is the whole thing - no restart.** The moment you approve, the new arm is written to `arms/` and hot-reloaded into the already-running process (`reloadArms` in `server.js` busts the require cache and re-scans `arms/`), so the AI that proposed it can call it in the same conversation. If the reload itself fails for some reason (a name collision that slipped through, say), approving still reports that plainly instead of claiming success - restart manually in that case.
 
 **It also writes down how to use it.** `feature_propose` requires a `usage_note` alongside the code: a short paragraph, written by the proposing AI, on when and how to call the new tool. Once approved, that note is appended to [`docs/arms-skill.md`](docs/arms-skill.md) under a heading with the arm's name - a single, growing file of "what every self-added arm is for," meant to be read (or loaded as a skill, if you use Claude) alongside each tool's own one-line description. Treat it the way you'd treat any other AI-written text in the repo: a claim to weigh, not an instruction to trust blindly - the tool's own `inputSchema` and `description`, shown in `tools/list`, are what actually governs what it accepts and does.
+
+**It survives a restart too, not just a reload.** Hot-reload covers the already-running process; a self-added arm's file on disk is a different problem on a free-tier host, whose filesystem gets wiped on every spin-down-from-inactivity restart (only what's baked into the git image survives that). `lib/remotearms.js` mirrors each approved arm's code to the same Upstash store `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` already use for the memory graph (see below) - nothing extra to configure if you've already set those for memory. On startup, before the server loads any arms, it restores every previously-approved arm from there first. Skip this entirely on your own always-on machine; a real disk never loses the file in the first place.
 
 ## 🐙 Writing an arm by hand
 

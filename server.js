@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const gate = require('./lib/gate');
 const notify = require('./lib/notify');
 const remotemem = require('./lib/remotemem');
+const remotearms = require('./lib/remotearms');
 
 // Optional .env file next to this script (KEY=value lines). Real environment variables win.
 (function loadEnv() {
@@ -48,8 +49,12 @@ function loadArms() {
   }
   return tools;
 }
-let TOOLS = loadArms();
-let BY_NAME = new Map(TOOLS.map(t => [t.name, t]));
+// Populated for real just before server.listen(), once any self-added arms have been
+// restored from the remote store (see bootstrapArms() below) - loadArms() only sees
+// what's on disk, so restoring has to happen first. Placeholder here only so `handle()`
+// below has something to close over; nothing reads TOOLS/BY_NAME before listen() runs.
+let TOOLS = [];
+let BY_NAME = new Map();
 // require() caches by resolved path, so this does not reload or re-run the
 // arm a second time; it just gets at the memory file path it already uses.
 const MEMORY_FILE = require('./arms/memory').FILE;
@@ -212,6 +217,15 @@ const server = http.createServer((req, res) => {
       console.error('Could not restore memory from remote store, starting from local file if present: ' + e.message);
     }
   }
+  if (remotearms.configured()) {
+    try {
+      const n = await remotearms.pull(path.join(__dirname, 'arms'));
+      console.log(n ? 'Restored ' + n + ' self-added arm(s) from remote store.' : 'Remote arms store configured but empty; nothing to restore.');
+    } catch (e) {
+      console.error('Could not restore self-added arms from remote store, continuing with what is on disk: ' + e.message);
+    }
+  }
+  reloadArms(); // first real load of TOOLS/BY_NAME, now that any self-added arms are back on disk
   server.listen(PORT, HOST, () => {
     console.log('Octo-Arms ready on ' + HOST + ':' + PORT + ' with ' + TOOLS.length + ' tools');
   });
