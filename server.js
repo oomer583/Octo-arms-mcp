@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const gate = require('./lib/gate');
+const notify = require('./lib/notify');
 const remotemem = require('./lib/remotemem');
 
 // Optional .env file next to this script (KEY=value lines). Real environment variables win.
@@ -128,7 +129,12 @@ async function approvalGet(res, parts) {
       : 'No pending approvals.');
   }
   const [id, decision] = parts;
-  if (parts.length === 1) return res.end(JSON.stringify(gate.detail(id), null, 2));
+  if (parts.length === 1) {
+    const d = gate.detail(id);
+    if (d.state === 'unknown') return res.end('Unknown id.');
+    const note = notify.buildNote(d.tool, d.args);
+    return res.end(note + '\n\nState: ' + d.state + '\nExpires: ' + d.expires + '\n\nRaw: ' + JSON.stringify(d.args));
+  }
   if (decision !== 'yes' && decision !== 'no') { res.writeHead(400); return res.end('decision must be yes or no'); }
   const out = await gate.decide(id, decision === 'yes');
   if (!out.ok) return res.end('Error: ' + out.error);

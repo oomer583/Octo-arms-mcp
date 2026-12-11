@@ -92,6 +92,8 @@ If an arm changes something in the world (sends, deletes, posts, restarts), enfo
 
 Read the staged file before you approve it. The code scan blocks the obvious ways to reach the OS or run arbitrary code; it does not review the logic, and a careless or malicious arm could still do something unwise with the tools it does use (overwrite the wrong file, call an unexpected URL). Approving is a real code review, not a formality.
 
+**If you don't read code**, approving based on a file you can't parse isn't a review, it's a guess wearing a review's clothes. So `feature_propose` also runs [`selfdev.describeCode`](lib/selfdev.js) over the code and attaches the result - a plain-English list of what it actually reaches outside itself (network hosts it calls, environment variables it reads, files it writes) - to the approval. That list is what shows up in the push notification and the `/approve/<secret>/<id>` review link (see "Approval gate" above), so the thing you're deciding on is "does this touch a host and a variable I didn't expect", not raw JavaScript. It's still a text scan, not execution - obfuscated or runtime-built code can hide from it, which is exactly why it's a supplement to reading the file, not a replacement for the approval step itself.
+
 ## 🩺 Error diagnosis without an AI inside Octo-Arms
 
 `diagnose_error` and `diagnose_log` do not contain a model and do not guess. They do three plain things:
