@@ -230,13 +230,14 @@ test('gate: GET one-tap links let a human review, approve or deny from a phone',
   const forged = await fetch(base + '/approve/' + 'z'.repeat(48) + '/' + id, { method: 'GET' });
   assert.strictEqual(forged.status, 404);
 
-  // the review link is read-only: it shows the full args, and does not decide anything
+  // the review link is read-only, plain text (no JSON parsing required to read it), and
+  // does not decide anything
   const review = await fetch(review_url);
   assert.strictEqual(review.status, 200);
-  const detail = await review.json();
-  assert.strictEqual(detail.tool, 'webhook_send');
-  assert.strictEqual(detail.state, 'pending');
-  assert.deepStrictEqual(detail.args, { event: 'tap-test', payload: { n: 1 } });
+  const reviewText = await review.text();
+  assert.match(reviewText, /webhook_send is waiting for approval/);
+  assert.match(reviewText, /State: pending/);
+  assert.match(reviewText, /"event":"tap-test"/);
 
   // tapping deny cancels it, same as the POST channel would
   const denied = await fetch(deny_url);

@@ -44,9 +44,10 @@ const tools = [
     },
     handler: async ({ name, description, code }) => {
       const stagedPath = selfdev.stage(name, code); // throws and writes nothing if unsafe
+      const touches = selfdev.describeCode(code); // plain-English, for a human who won't read the JS
       return gate.propose(
         'feature_propose',
-        { name, description, review: stagedPath },
+        { name, description, review: stagedPath, touches },
         () => selfdev.commit(name),
       );
     },
