@@ -33,6 +33,16 @@ You should see `Octo-Arms ready on 127.0.0.1:3333 with 17 tools`.
 
 Want to hand Octo-Arms to other people, each in their own isolated instance with their own memory, without any of them touching your own kasa? See [`cloudflare/README.md`](cloudflare/README.md) - an invite code in, a private MCP URL out, one container per person.
 
+### ☁️ No machine of your own? Deploy your own copy for free
+
+If you don't have an always-on computer or server (so you want to reach your assistant from your phone too, not just when your laptop happens to be open), deploy your own, fully separate instance to Render's free tier:
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/oomer583/Octo-arms-mcp)
+
+This is your own private instance - nobody else's traffic touches it, nobody else sees your memory. Render generates your two secrets for you automatically. The one thing it will ask you for is an Upstash URL and token (free, no card - see "Keeping memory when you don't have an always-on machine" below); that one step can't be automated away because it means signing up for a separate free service, but it's two copy-pastes in the same deploy screen, nothing to go hunting for afterward. Skip it and the server still runs fine - memory just won't survive the free instance spinning down from inactivity.
+
+After it deploys, open the service's **Environment** page on Render to copy your generated `OCTO_ARMS_SECRET` - that's what goes in your MCP client, the same way as the local quick start above.
+
 The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_SECRET>`. You can also send `Authorization: Bearer <OCTO_ARMS_SECRET>` to `/mcp`. Treat it like a password.
 
 ### 🔌 Connect an AI assistant
