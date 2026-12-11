@@ -243,8 +243,8 @@ function demoRateLimited(req) {
 }
 
 const server = http.createServer((req, res) => {
-  // Unauthenticated on purpose: a liveness probe (e.g. a Cloudflare Container's
-  // readiness check) needs to reach this before it has any secret. Leaks nothing.
+  // Unauthenticated on purpose: a host's own liveness/readiness probe needs to reach this
+  // before it has any secret. Leaks nothing.
   if (req.method === 'GET' && req.url.split('?')[0].replace(/\/+$/, '') === '/health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
