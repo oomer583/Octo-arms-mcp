@@ -191,8 +191,23 @@ async function approvalGet(res, parts) {
 // on the real server, it only ever gets as far as "waiting for human approval", same as
 // every other feature_propose call. The two other main-secret tools (memory_*, host
 // status, etc.) are deliberately NOT reachable from here.
-const DEMO_HTML = fs.readFileSync(path.join(__dirname, 'public', 'demo.html'), 'utf8');
-const demoHits = new Map(); // ip -> timestamps (ms), so a public page can't spam the real approval webhook
+const DEMO_EXPLAINER = [
+  'Octo-Arms - public demo MCP connection',
+  '',
+  'This URL is a real MCP server endpoint - no secret, nothing special to access it. Paste',
+  'it into an MCP client (Claude, or any other) as a custom connector:',
+  '',
+  '  ' + (process.env.OCTO_ARMS_PUBLIC_URL ? process.env.OCTO_ARMS_PUBLIC_URL.replace(/\/+$/, '') + '/mcp/demo' : '<this URL>'),
+  '',
+  'It exposes exactly one real capability: feature_propose, scoped the same way everywhere',
+  'else in this project - every proposal runs through a static code scan, an isolated',
+  'sandbox execution, and a human approval gate before it could ever run. Nothing submitted',
+  'here ever actually executes; it only ever reaches "waiting for approval".',
+  '',
+  'Full project: https://github.com/oomer583/Octo-arms-mcp',
+].join('\n') + '\n';
+
+const demoHits = new Map(); // ip -> timestamps (ms), so a public endpoint can't spam the real approval webhook
 function demoRateLimited(req) {
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
   const windowMs = 15 * 60 * 1000;
@@ -205,53 +220,6 @@ function demoRateLimited(req) {
   return false;
 }
 
-async function demoRoute(req, res, urlPath) {
-  if (urlPath === '/demo' && req.method === 'GET') {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(DEMO_HTML);
-  }
-  if (urlPath === '/demo/tools' && req.method === 'GET') {
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    return res.end(JSON.stringify({ tools: TOOLS.map(({ name, description }) => ({ name, description })) }));
-  }
-  if (urlPath === '/demo/propose' && req.method === 'POST') {
-    if (demoRateLimited(req)) {
-      res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ error: 'Too many demo proposals from this address recently - try again in a few minutes.' }));
-    }
-    let body = '';
-    for await (const chunk of req) { body += chunk; if (body.length > MAX_BODY) break; }
-    let args;
-    try { args = JSON.parse(body); } catch { args = null; }
-    const tool = BY_NAME.get('feature_propose');
-    if (!args || !tool) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ error: 'feature_propose is unavailable right now, or the request body was not valid JSON.' }));
-    }
-    try {
-      const result = await tool.handler({
-        name: String(args.name || ''),
-        description: String(args.description || ''),
-        code: String(args.code || ''),
-        usage_note: String(args.usage_note || ''),
-      });
-      const m = /id ([a-f0-9]+)/.exec(String(result));
-      const detail = m ? gate.detail(m[1]) : null;
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({
-        result,
-        static_scan: detail && detail.args ? detail.args.touches : undefined,
-        sandbox: detail && detail.args ? detail.args.sandbox : undefined,
-      }));
-    } catch (e) {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ result: 'Error: ' + e.message }));
-    }
-  }
-  res.writeHead(404);
-  return res.end();
-}
-
 const server = http.createServer((req, res) => {
   // Unauthenticated on purpose: a liveness probe (e.g. a Cloudflare Container's
   // readiness check) needs to reach this before it has any secret. Leaks nothing.
@@ -259,14 +227,18 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
   }
-  const urlPath = req.url.split('?')[0].replace(/\/+$/, '') || '/';
-  if (urlPath === '/demo' || urlPath.startsWith('/demo/')) return demoRoute(req, res, urlPath);
   const approvalParts_ = approvalParts(req);
   const isApproval = approvalParts_ !== null;
   const mode = authorized(req); // 'full' | 'demo' | false
   if (!isApproval && !mode) { res.writeHead(404); return res.end(); }
   if (isApproval && req.method === 'GET') return approvalGet(res, approvalParts_);
-  if (req.method !== 'POST') { res.writeHead(405, { Allow: isApproval ? 'GET, POST' : 'POST' }); return res.end(); }
+  // /mcp/demo answers a plain GET too (a browser visiting the same URL a judge pasted into
+  // an MCP client), instead of only a 405 - one single URL works either way.
+  if (mode === 'demo' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end(DEMO_EXPLAINER);
+  }
+  if (req.method !== 'POST') { res.writeHead(405, { Allow: isApproval ? 'GET, POST' : (mode === 'demo' ? 'GET, POST' : 'POST') }); return res.end(); }
   let body = '';
   let size = 0;
   req.on('data', (c) => {
