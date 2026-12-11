@@ -30,31 +30,32 @@ somewhere to keep anything you'd mind losing - and open an issue or raise it
 with Cloudflare support, because that's the one thing that would need fixing
 before this is usable for more than a demo.
 
-## One-time setup
+## One-time setup: one command
 
-You need a Cloudflare account with Containers enabled, and `git clone`d this
-repo locally (Wrangler builds the Docker image from your local checkout; it
-does not fetch from GitHub itself).
+You need a Cloudflare account with Containers enabled, and this repo cloned
+locally (Wrangler builds the Docker image from your local checkout; it does
+not fetch from GitHub itself).
 
 ```bash
 cd cloudflare
-npm install
-npx wrangler login
-
-# Routing table: which tenant a secret belongs to.
-npx wrangler kv namespace create TOKENS
-# Paste the "id" it prints into wrangler.jsonc, replacing REPLACE_WITH_YOUR_KV_NAMESPACE_ID.
-
-# Invite codes - comma separated, each usable once. Make up your own, e.g.:
-#   openssl rand -hex 8
-npx wrangler secret put INVITE_CODES
-# (paste something like: a1b2c3d4,e5f6a7b8,... then Enter)
-
-npx wrangler deploy
+./deploy.sh
 ```
 
-Wrangler prints your Worker's URL, e.g. `https://octo-arms-hub.<you>.workers.dev`
-(or your own domain if you've mapped one, like `omer.pages.dev`).
+That's the whole setup. It installs wrangler, logs you in (one browser prompt
+the first time - that part is Cloudflare's own and can't be scripted away),
+creates the KV namespace and writes its id into `wrangler.jsonc` itself (you
+never see or paste an id anywhere), generates a random invite code and sets it
+as a secret, deploys, then uses that same code to provision one ready demo
+instance and prints its `mcpUrl` - **that is the one thing you hand to a judge
+or a friend**. They paste a URL into their MCP client. Nothing to run, no code
+to type, no id anywhere on their end.
+
+Safe to re-run: it skips the KV step if `wrangler.jsonc` already has a real id.
+
+Want to give out a key by hand later instead of using the one `deploy.sh`
+already made? See "Giving someone a key" below - same single `curl`, just a
+fresh invite code each time (`deploy.sh` prints the one it used, but that one
+is already spent on the demo instance).
 
 ## Giving someone a key
 
