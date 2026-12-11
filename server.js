@@ -78,22 +78,37 @@ function reloadArms() {
 
 const asContent = (r) => (Array.isArray(r) ? r : [{ type: 'text', text: String(r) }]);
 
-async function handle(msg) {
+// A connection made through the fixed, public /mcp/demo path (see authorized() below) only
+// ever sees this subset - the same single real capability the unauthenticated /demo web page
+// already offers, just over the real MCP protocol instead of a bespoke form, for anyone who
+// wants to point an actual MCP client (Claude, or any other) at it instead of a browser. Not
+// a secret - there is nothing to protect here beyond what /demo already exposes to anyone.
+const DEMO_MCP_ALLOWED = new Set(['feature_propose', 'feature_list', 'approval_status']);
+
+async function handle(msg, mode, req) {
   if (!msg || msg.id === undefined) return null; // notifications get no reply
   const ok = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
+  const demo = mode === 'demo';
+  const tools = demo ? TOOLS.filter((t) => DEMO_MCP_ALLOWED.has(t.name)) : TOOLS;
   switch (msg.method) {
     case 'initialize':
       return ok({
         protocolVersion: (msg.params && msg.params.protocolVersion) || '2025-06-18',
         capabilities: { tools: {} },
-        serverInfo: { name: 'octo-arms', version: '0.3.0' },
+        serverInfo: { name: 'octo-arms' + (demo ? '-demo' : ''), version: '0.3.0' },
       });
     case 'ping':
       return ok({});
     case 'tools/list':
-      return ok({ tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+      return ok({ tools: tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
     case 'tools/call': {
       const p = msg.params || {};
+      if (demo && !DEMO_MCP_ALLOWED.has(p.name)) {
+        return ok({ content: asContent('Error: ' + p.name + ' is not available over the public demo connection - only ' + [...DEMO_MCP_ALLOWED].join(', ') + ' are. See README for your own OCTO_ARMS_SECRET.'), isError: true });
+      }
+      if (demo && p.name === 'feature_propose' && demoRateLimited(req)) {
+        return ok({ content: asContent('Too many demo proposals from this address recently - try again in a few minutes.'), isError: true });
+      }
       const tool = BY_NAME.get(p.name);
       if (!tool) return ok({ content: asContent('Error: unknown tool ' + p.name), isError: true });
       try {
@@ -111,12 +126,15 @@ async function handle(msg) {
 const digest = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(digest(a), digest(b));
 
+// Returns 'full' (real OCTO_ARMS_SECRET, every tool), 'demo' (fixed public path, the
+// DEMO_MCP_ALLOWED subset only, rate-limited), or false (not authorized at all, 404).
 function authorized(req) {
   const url = req.url.split('?')[0].replace(/\/+$/, '');
-  if (url.startsWith('/mcp/') && same(url.slice(5), SECRET)) return true; // secret in the path
+  if (url === '/mcp/demo') return 'demo';
+  if (url.startsWith('/mcp/') && same(url.slice(5), SECRET)) return 'full'; // secret in the path
   if (url === '/mcp') {                                                    // or a Bearer header
     const h = req.headers.authorization || '';
-    return h.startsWith('Bearer ') && same(h.slice(7), SECRET);
+    return h.startsWith('Bearer ') && same(h.slice(7), SECRET) ? 'full' : false;
   }
   return false;
 }
@@ -245,7 +263,8 @@ const server = http.createServer((req, res) => {
   if (urlPath === '/demo' || urlPath.startsWith('/demo/')) return demoRoute(req, res, urlPath);
   const approvalParts_ = approvalParts(req);
   const isApproval = approvalParts_ !== null;
-  if (!isApproval && !authorized(req)) { res.writeHead(404); return res.end(); }
+  const mode = authorized(req); // 'full' | 'demo' | false
+  if (!isApproval && !mode) { res.writeHead(404); return res.end(); }
   if (isApproval && req.method === 'GET') return approvalGet(res, approvalParts_);
   if (req.method !== 'POST') { res.writeHead(405, { Allow: isApproval ? 'GET, POST' : 'POST' }); return res.end(); }
   let body = '';
@@ -270,7 +289,7 @@ const server = http.createServer((req, res) => {
     try {
       const incoming = JSON.parse(body);
       const list = Array.isArray(incoming) ? incoming : [incoming];
-      const replies = (await Promise.all(list.map(handle))).filter(Boolean);
+      const replies = (await Promise.all(list.map((m) => handle(m, mode, req)))).filter(Boolean);
       if (!replies.length) { res.writeHead(202); return res.end(); }
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(Array.isArray(incoming) ? replies : replies[0]));
