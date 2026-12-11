@@ -294,6 +294,52 @@ test('feature_propose: end to end - staged, sandbox-tested, and the review shows
   await approve({ action: 'deny', id });
 });
 
+test('feature_propose: approving it hot-reloads the tool with no restart, and records a usage note', async () => {
+  const code = [
+    "'use strict';",
+    "module.exports = { tools: [{ name: 'adder9', description: 'adds two numbers', " +
+      "inputSchema: { type: 'object', properties: { a: { type: 'number' }, b: { type: 'number' } } }, " +
+      "handler: async ({ a, b }) => String(a + b) }] };",
+  ].join('\n');
+  const res = await call('feature_propose', {
+    name: 'adder9_arm',
+    description: 'adds two numbers',
+    code,
+    usage_note: 'Use this when asked to add two numbers together, nothing else.',
+  });
+  const id = text(res).match(/id ([0-9a-f]{8})/)[1];
+
+  const armsFile = path.join(__dirname, '..', 'arms', 'adder9_arm.js');
+  const skillFile = path.join(__dirname, '..', 'docs', 'arms-skill.md');
+  const skillExistedBefore = fs.existsSync(skillFile);
+  const skillBefore = skillExistedBefore ? fs.readFileSync(skillFile, 'utf8') : null;
+
+  try {
+    const approved = await approve({ action: 'approve', id });
+    assert.strictEqual(approved.body.state, 'done');
+    assert.match(approved.body.result, /Reloaded immediately/, approved.body.result);
+
+    // same running server, no restart: tools/list must already include it
+    const list = await rpc('tools/list', {});
+    assert.ok(list.body.result.tools.some((t) => t.name === 'adder9'), 'new tool missing from tools/list after hot reload');
+
+    const sum = await call('adder9', { a: 2, b: 3 });
+    assert.strictEqual(text(sum), '5');
+
+    assert.ok(fs.existsSync(skillFile), 'docs/arms-skill.md should have been created');
+    const skillText = fs.readFileSync(skillFile, 'utf8');
+    assert.match(skillText, /## adder9_arm/);
+    assert.match(skillText, /Use this when asked to add two numbers together, nothing else\./);
+  } finally {
+    fs.rmSync(armsFile, { force: true });
+    if (skillExistedBefore) fs.writeFileSync(skillFile, skillBefore);
+    else fs.rmSync(skillFile, { force: true });
+    // the running server still has adder9 loaded in memory until something reloads or
+    // restarts it; nothing later in this file re-checks the exact tool list, so that's left
+    // as is rather than burning another real propose/approve cycle just to reload it away.
+  }
+});
+
 const FF_ERR = [
   'Error: spawn ffmpeg ENOENT',
   '    at ChildProcess._handle.onexit (node:internal/child_process:285:19) C:\\Users\\alice\\Desktop\\x\\run.js:12:3',

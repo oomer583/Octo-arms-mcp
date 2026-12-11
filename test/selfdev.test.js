@@ -104,3 +104,44 @@ test('describeCode: a dynamically-built address or env name is flagged as unread
   const dynamicEnv = "const k = 'SECRET'; process.env[k];\nmodule.exports = { tools: [] };";
   assert.ok(selfdev.describeCode(dynamicEnv).some((n) => /computed name/.test(n)));
 });
+
+// appendSkillNote writes to the real repo's docs/arms-skill.md (by design - it's shared,
+// checked-in documentation, not per-user runtime state like everything else in this file),
+// so back it up and restore it rather than letting the test permanently change the repo.
+test('appendSkillNote: creates docs/arms-skill.md on first use, appends a section per arm after', () => {
+  const skillFile = selfdev.SKILL_FILE;
+  const existedBefore = fs.existsSync(skillFile);
+  const before = existedBefore ? fs.readFileSync(skillFile, 'utf8') : null;
+  try {
+    if (existedBefore) fs.rmSync(skillFile, { force: true });
+    selfdev.appendSkillNote('thing1', 'does thing one', 'call it to do thing one');
+    let text = fs.readFileSync(skillFile, 'utf8');
+    assert.match(text, /^---\nname: octo-arms-dynamic-arms/);
+    assert.match(text, /## thing1/);
+    assert.match(text, /does thing one/);
+    assert.match(text, /call it to do thing one/);
+
+    selfdev.appendSkillNote('thing2', 'does thing two', 'call it to do thing two');
+    text = fs.readFileSync(skillFile, 'utf8');
+    assert.match(text, /## thing1/);
+    assert.match(text, /## thing2/, 'second call should append, not overwrite');
+  } finally {
+    if (existedBefore) fs.writeFileSync(skillFile, before);
+    else fs.rmSync(skillFile, { force: true });
+  }
+});
+
+test('appendSkillNote: a missing usage note is recorded plainly, not hidden', () => {
+  const skillFile = selfdev.SKILL_FILE;
+  const existedBefore = fs.existsSync(skillFile);
+  const before = existedBefore ? fs.readFileSync(skillFile, 'utf8') : null;
+  try {
+    if (existedBefore) fs.rmSync(skillFile, { force: true });
+    selfdev.appendSkillNote('thing3', 'does thing three', undefined);
+    const text = fs.readFileSync(skillFile, 'utf8');
+    assert.match(text, /\(no usage note was given\)/);
+  } finally {
+    if (existedBefore) fs.writeFileSync(skillFile, before);
+    else fs.rmSync(skillFile, { force: true });
+  }
+});
