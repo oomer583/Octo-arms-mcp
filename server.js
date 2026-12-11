@@ -48,11 +48,28 @@ function loadArms() {
   }
   return tools;
 }
-const TOOLS = loadArms();
-const BY_NAME = new Map(TOOLS.map(t => [t.name, t]));
+let TOOLS = loadArms();
+let BY_NAME = new Map(TOOLS.map(t => [t.name, t]));
 // require() caches by resolved path, so this does not reload or re-run the
 // arm a second time; it just gets at the memory file path it already uses.
 const MEMORY_FILE = require('./arms/memory').FILE;
+
+// Called after feature_propose's approved code lands in arms/ (see arms/selfdev.js), so a
+// newly approved arm can be used right away instead of needing `node server.js` restarted.
+// Busts the require cache for every arm file (not just the new one - cheap, and correct if
+// an arm was hand-edited on disk too) and re-derives TOOLS/BY_NAME the same way startup
+// does. Throws (and changes nothing) if the result would be invalid, e.g. a duplicate tool
+// name - the server keeps running on the last good set either way.
+function reloadArms() {
+  const dir = path.join(__dirname, 'arms');
+  for (const file of fs.readdirSync(dir)) {
+    if (file.endsWith('.js')) delete require.cache[require.resolve(path.join(dir, file))];
+  }
+  const tools = loadArms(); // throws on a duplicate name; nothing below runs if it does
+  TOOLS = tools;
+  BY_NAME = new Map(TOOLS.map(t => [t.name, t]));
+  return TOOLS.length;
+}
 
 const asContent = (r) => (Array.isArray(r) ? r : [{ type: 'text', text: String(r) }]);
 
@@ -200,4 +217,4 @@ const server = http.createServer((req, res) => {
   });
 })();
 
-module.exports = { server };
+module.exports = { server, reloadArms };

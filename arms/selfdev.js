@@ -15,7 +15,11 @@
 //   4. What passes all of that is only staged where a human can read it in full; nothing
 //      moves into arms/ until a human approves it on the separate
 //      /approve/<OCTO_ARMS_APPROVE_SECRET> channel the model never holds (see lib/gate.js).
-//      The new arm still needs Octo-Arms restarted afterwards to actually load.
+//
+// Once approved, the new arm is hot-reloaded into this same running process (no restart
+// needed - see reloadArms in server.js) and its usage_note is appended to
+// docs/arms-skill.md, so the next thing to use it (this model or another) has somewhere
+// to read "when and how" beyond the tool's own one-line description.
 const gate = require('../lib/gate');
 const selfdev = require('../lib/selfdev');
 const sandbox = require('../lib/sandbox');
@@ -38,24 +42,43 @@ const tools = [
       'requires child_process, vm, worker_threads or inspector, or that calls process.binding, eval, or the Function ' +
       'constructor - such code is rejected automatically before anything is written. Even code that passes this is ' +
       'only staged for a human to read in full; it does not take effect until a human approves it on a channel the ' +
-      'model cannot reach, and Octo-Arms is restarted.',
+      'model cannot reach. Once approved it loads immediately, no restart needed.',
     inputSchema: {
       type: 'object',
       properties: {
         name: { type: 'string', description: 'Arm file name without .js, lowercase letters/digits/underscore, e.g. weather.' },
         description: { type: 'string', description: 'One sentence: what the feature does, shown to the human who approves it.' },
         code: { type: 'string', description: 'The full contents of arms/<name>.js, exporting { tools: [...] }.' },
+        usage_note: {
+          type: 'string',
+          description:
+            'A short paragraph, in your own words, on WHEN an AI should call this new tool and HOW to use it well - ' +
+            'the kind of guidance you would want to have been given before using it yourself. Say what it is not for ' +
+            'too, if that is not obvious from the name. This is appended to docs/arms-skill.md once approved, so it ' +
+            'outlives this conversation - write it for a future AI that has never seen this request.',
+        },
       },
-      required: ['name', 'description', 'code'],
+      required: ['name', 'description', 'code', 'usage_note'],
     },
-    handler: async ({ name, description, code }) => {
+    handler: async ({ name, description, code, usage_note }) => {
       const stagedPath = selfdev.stage(name, code); // throws and writes nothing if unsafe
       const touches = selfdev.describeCode(code); // plain-English static scan
       const sandboxResult = await sandbox.run(stagedPath, name); // actually runs it, fully isolated
       return gate.propose(
         'feature_propose',
-        { name, description, review: stagedPath, touches, sandbox: sandboxResult.summary },
-        () => selfdev.commit(name),
+        { name, description, review: stagedPath, touches, sandbox: sandboxResult.summary, usage_note },
+        () => {
+          const msg = selfdev.commit(name);
+          selfdev.appendSkillNote(name, description, usage_note); // documentation only, never blocks the commit
+          let reloadMsg;
+          try {
+            const { reloadArms } = require('../server'); // lazy: safe now, would be circular at module load time
+            reloadMsg = 'Reloaded immediately - ' + reloadArms() + ' tools now loaded, no restart needed.';
+          } catch (e) {
+            reloadMsg = 'Hot reload failed (' + e.message + ') - restart Octo-Arms manually to load it.';
+          }
+          return msg + ' ' + reloadMsg;
+        },
       );
     },
   },
