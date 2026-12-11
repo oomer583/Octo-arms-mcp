@@ -6,16 +6,17 @@
   // One container per tenant. "durable_object" scheduling means each Durable
   // Object instance (one per tenant, addressed by tenant id) owns exactly one
   // container instance.
+  // NOTE: under scheduling_policy "durable_object", wrangler rejects max_instances,
+  // instance_type and a few other fields that exist for the plain "default" policy -
+  // there is no Cloudflare-native concurrency cap for this policy. The real cap here
+  // is simpler and already in place: how many codes you put in the INVITE_CODES
+  // secret is how many tenants can ever be created (each code works once). Don't
+  // hand out more codes than you're comfortable running at once.
   "containers": [
     {
       "class_name": "OctoArmsContainer",
       "scheduling_policy": "durable_object",
-      "images": { "base": { "dockerfile": "../Dockerfile" } },
-      // Hard cap on concurrent containers across ALL tenants. This is the main
-      // cost/abuse brake: even if every invite code in INVITE_CODES is used at
-      // once, you never run more than this many containers. Raise it only once
-      // you trust the volume.
-      "max_instances": 10
+      "images": { "base": { "dockerfile": "../Dockerfile" } }
     }
   ],
   "durable_objects": {

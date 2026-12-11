@@ -86,17 +86,22 @@ Response:
 
 ## Cost and abuse controls already in place
 
-- `max_instances: 10` in `wrangler.jsonc` hard-caps concurrent containers
-  across every tenant combined, however many invite codes exist.
-- Invite codes are single-use and checked server-side; without a valid,
-  unused code `/provision` refuses outright (403), so nobody can self-serve a
-  container.
-- `instance: 'lite'` (the smallest container size) and a 15-minute inactivity
-  timeout keep an idle tenant from burning compute - see
-  `INACTIVITY_TIMEOUT_MS` in `src/worker.js` if you want it shorter.
+- There is no Cloudflare-native concurrency cap for this setup (`max_instances`
+  only exists for the plain `default` scheduling policy, not the
+  `durable_object` one this uses - wrangler rejects it here). The real cap is
+  simpler: **how many codes you put in `INVITE_CODES` is how many tenants can
+  ever exist.** Each code works once. Don't generate more codes than you're
+  comfortable having running concurrently.
+- Invite codes are checked server-side; without a valid, unused code
+  `/provision` refuses outright (403), so nobody can self-serve a container
+  without a code you handed out.
+- `instance: 'lite'` (the smallest container size, set in `src/worker.js`'s
+  `container.start()` call) and a 15-minute inactivity timeout keep an idle
+  tenant from burning compute - see `INACTIVITY_TIMEOUT_MS` in
+  `src/worker.js` if you want it shorter.
 
-Raise `max_instances` and generate more invite codes only once you've watched
-real usage and are comfortable with what it costs.
+Generate more invite codes only once you've watched real usage and are
+comfortable with what it costs.
 
 ## Killing a key (someone misused it, or judging is over)
 
