@@ -99,10 +99,16 @@ function authorized(req) {
 }
 
 // The human-only approval channel. Different secret from the model's, never listed as a tool.
-function approvalRoute(req) {
+// Path shape after the secret is optional: "", "/<id>" (review), "/<id>/yes" or "/<id>/no"
+// (one-tap decide, for a push-notification link - see lib/notify.js). All of it needs the
+// same OCTO_ARMS_APPROVE_SECRET; the model never holds that secret, so it can't build or
+// guess these links itself.
+function approvalParts(req) {
   const url = req.url.split('?')[0].replace(/\/+$/, '');
-  return gate.enabled() && url.startsWith('/approve/') &&
-    same(url.slice(9), process.env.OCTO_ARMS_APPROVE_SECRET);
+  if (!gate.enabled() || !url.startsWith('/approve/')) return null;
+  const rest = url.slice('/approve/'.length).split('/').filter(Boolean); // [secret, id?, decision?]
+  if (!rest.length || !same(rest[0], process.env.OCTO_ARMS_APPROVE_SECRET)) return null;
+  return rest.slice(1); // [] or [id] or [id, decision]
 }
 
 async function approvalCall(body) {
@@ -112,6 +118,23 @@ async function approvalCall(body) {
   return { ok: false, error: 'action must be list, approve or deny' };
 }
 
+// GET side of the same channel: a human tapping a push-notification link, not a script.
+async function approvalGet(res, parts) {
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+  if (parts.length === 0) {
+    const items = gate.list();
+    return res.end(items.length
+      ? items.map((i) => i.id + '  ' + i.summary + '  (expires ' + i.expires + ')').join('\n\n')
+      : 'No pending approvals.');
+  }
+  const [id, decision] = parts;
+  if (parts.length === 1) return res.end(JSON.stringify(gate.detail(id), null, 2));
+  if (decision !== 'yes' && decision !== 'no') { res.writeHead(400); return res.end('decision must be yes or no'); }
+  const out = await gate.decide(id, decision === 'yes');
+  if (!out.ok) return res.end('Error: ' + out.error);
+  return res.end((decision === 'yes' ? 'Approved' : 'Denied') + ' (' + out.state + ').' + (out.result ? '\n' + out.result : ''));
+}
+
 const server = http.createServer((req, res) => {
   // Unauthenticated on purpose: a liveness probe (e.g. a Cloudflare Container's
   // readiness check) needs to reach this before it has any secret. Leaks nothing.
@@ -119,9 +142,11 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
   }
-  const isApproval = approvalRoute(req);
+  const approvalParts_ = approvalParts(req);
+  const isApproval = approvalParts_ !== null;
   if (!isApproval && !authorized(req)) { res.writeHead(404); return res.end(); }
-  if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); return res.end(); }
+  if (isApproval && req.method === 'GET') return approvalGet(res, approvalParts_);
+  if (req.method !== 'POST') { res.writeHead(405, { Allow: isApproval ? 'GET, POST' : 'POST' }); return res.end(); }
   let body = '';
   let size = 0;
   req.on('data', (c) => {
