@@ -14,7 +14,7 @@
 - 📦 **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
 - 🔒 **Safe by default.** Listens on `127.0.0.1`, requires a long secret, limits request size, and refuses to store anything that looks like a password or API key.
 
-> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. The server, the arms, the approval gate and the setup script are covered by 73 tests (`npm test`).
+> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. The server, the arms, the approval gate and the setup script are covered by 74 tests (`npm test`).
 
 ## 🚀 Quick start
 
@@ -102,6 +102,14 @@ The normal way to give Octo-Arms a new tool is to ask whatever AI you have conne
 ## 👀 Public demo (no secret needed)
 
 `/demo` is a single unauthenticated page - no `OCTO_ARMS_SECRET`, no header, nothing special to access it, by design, for situations where a link *can't* require special permission (a hackathon's "try it out" field, a reviewer who won't set up a header). It can do exactly one thing: propose a new arm, through the identical pipeline a connected AI triggers (stage → static scan → sandbox run → human approval gate) - nothing submitted there ever actually executes, it only ever reaches "waiting for approval," same as everywhere else. No other tool (memory, host status, webhook, toolbox) is reachable from it. `GET /demo/tools` lists the real tool names and descriptions (no schemas, nothing sensitive); `POST /demo/propose` runs the pipeline and returns the static scan and sandbox findings in plain English, same as the push notification would show. Rate-limited per IP (`OCTO_ARMS_DEMO_RATE_LIMIT`, default 5 per 15 minutes) so a public link can't be used to spam the real approval webhook.
+
+**Or skip the web page and connect a real MCP client to it.** `/mcp/demo` is the same idea, over the real protocol instead of a web form - a fixed, public path (not a secret - there's nothing here beyond what the page above already exposes to anyone), restricted server-side to `feature_propose`, `feature_list` and `approval_status`. Paste this straight into Claude's (or any MCP client's) connector settings:
+
+```
+https://octo-arms-mcp.onrender.com/mcp/demo
+```
+
+A judge or reviewer can then watch an actual AI agent discover and call a real tool on a real, live MCP server - not a lookalike form - while still never being able to touch memory, webhook, toolbox, or actually run anything without a human approving it on a separate channel. Same rate limit as `/demo/propose`, same counter even (per IP, 5 per 15 minutes by default).
 
 ## 🐙 Writing an arm by hand
 
