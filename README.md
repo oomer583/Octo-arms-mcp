@@ -35,7 +35,10 @@ You should see `Octo-Arms ready on 127.0.0.1:3333 with 17 tools`. The setup prin
 
 **Running it without a server of your own:**
 
-- **"I want it reachable from my phone too, not only when my laptop is open."** Deploy your own, fully separate instance to Render's free tier, one click: [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/oomer583/Octo-arms-mcp) - nobody else's traffic touches it, nobody else sees your memory. Render generates your two secrets automatically; it also asks for an Upstash URL and token (next bullet) in the same deploy screen.
+- **"I want it reachable from my phone too, not only when my laptop is open."** Deploy your own, fully separate instance to Render's free tier, one click - nobody else's traffic touches it, nobody else sees your memory. Render generates your two secrets automatically; it also asks for an Upstash URL and token (next bullet) in the same deploy screen.
+
+  [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/oomer583/Octo-arms-mcp)
+
 - **"My memory keeps resetting" (or a self-added arm disappeared).** That's the free host wiping its disk on restart, not a bug. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free account at [upstash.com](https://upstash.com), no card needed). Every memory write, and every arm approved via `feature_propose`, mirrors to Upstash in the background; on startup, Octo-Arms pulls the latest copy of both down first. Leave both blank on your own always-on machine - a real disk never needed this.
 - **"I want to hand Octo-Arms to other people, each with their own isolated instance."** A different, heavier setup (one container per person, invite codes) - see [`cloudflare/README.md`](cloudflare/README.md).
 
