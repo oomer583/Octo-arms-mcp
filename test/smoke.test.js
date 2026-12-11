@@ -264,6 +264,36 @@ test('gate: GET approve link actually runs the action, exactly once', async () =
   assert.strictEqual(received[before + 1].event, 'tap-approve');
 });
 
+test('feature_propose: end to end - staged, sandbox-tested, and the review shows both without raw code', async () => {
+  const code = [
+    "'use strict';",
+    "module.exports = { tools: [{ name: 'echo3', description: 'd', inputSchema: { type: 'object', properties: {} }, handler: async () => {",
+    "  await fetch('https://example.invalid.test/ping');",
+    "  return 'echo3 ok';",
+    "} }] };",
+  ].join('\n');
+  const before = received.length;
+  const res = await call('feature_propose', { name: 'e2e_arm', description: 'a test arm for the end-to-end check', code });
+  const t = text(res);
+  assert.match(t, /NOT EXECUTED/);
+  const id = t.match(/id ([0-9a-f]{8})/)[1];
+  await waitForReceived(before + 1);
+
+  const note = received[before].payload.note;
+  assert.match(note, /e2e_arm|feature_propose/);
+  assert.match(note, /a test arm for the end-to-end check/);
+  assert.match(note, /example\.invalid\.test/, 'static scan should name the host it found');
+  assert.match(note, /ran with a sample input and returned: echo3 ok/, 'sandbox should have actually run the tool');
+
+  const { review_url } = received[before].payload;
+  const reviewText = await (await fetch(review_url)).text();
+  assert.match(reviewText, /example\.invalid\.test/);
+  assert.match(reviewText, /echo3 ok/);
+
+  // deny it, so nothing from this test lands in arms/
+  await approve({ action: 'deny', id });
+});
+
 const FF_ERR = [
   'Error: spawn ffmpeg ENOENT',
   '    at ChildProcess._handle.onexit (node:internal/child_process:285:19) C:\\Users\\alice\\Desktop\\x\\run.js:12:3',

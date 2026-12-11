@@ -1,18 +1,24 @@
 'use strict';
-// Lets the model propose a brand-new arm (tool) for Octo-Arms itself. Three independent
-// defenses; all three must hold before the new arm ever runs:
+// Lets the model propose a brand-new arm (tool) for Octo-Arms itself. Independent
+// defenses stack up; all of them hold before the new arm ever runs:
 //   1. The description below tells the model to refuse outright, and write nothing, when
 //      asked for a feature that would run an OS/shell command or reach outside what the
 //      feature needs - that refusal happens before this tool is even called.
 //   2. lib/selfdev.scanCode rejects, in code, anything that could run OS commands or
 //      arbitrary code (requires child_process/vm/worker_threads/inspector, process.binding,
 //      eval, the Function constructor) before a single byte reaches disk.
-//   3. What passes is only staged where a human can read it in full; nothing moves into
-//      arms/ until a human approves it on the separate /approve/<OCTO_ARMS_APPROVE_SECRET>
-//      channel the model never holds (see lib/gate.js). The new arm still needs Octo-Arms
-//      restarted afterwards to actually load.
+//   3. What passes is actually run once, for real, but fully isolated - a throwaway
+//      directory and fake secrets, nothing it touches is real (lib/sandbox.js) - so a crash,
+//      an unexpected network call or an unexpected file write shows up now, not after
+//      approval. Also run: lib/selfdev.describeCode, a plain-English static summary of what
+//      the code reaches outside itself, for a human approving it who will not read the JS.
+//   4. What passes all of that is only staged where a human can read it in full; nothing
+//      moves into arms/ until a human approves it on the separate
+//      /approve/<OCTO_ARMS_APPROVE_SECRET> channel the model never holds (see lib/gate.js).
+//      The new arm still needs Octo-Arms restarted afterwards to actually load.
 const gate = require('../lib/gate');
 const selfdev = require('../lib/selfdev');
+const sandbox = require('../lib/sandbox');
 
 const tools = [
   {
@@ -44,10 +50,11 @@ const tools = [
     },
     handler: async ({ name, description, code }) => {
       const stagedPath = selfdev.stage(name, code); // throws and writes nothing if unsafe
-      const touches = selfdev.describeCode(code); // plain-English, for a human who won't read the JS
+      const touches = selfdev.describeCode(code); // plain-English static scan
+      const sandboxResult = await sandbox.run(stagedPath, name); // actually runs it, fully isolated
       return gate.propose(
         'feature_propose',
-        { name, description, review: stagedPath, touches },
+        { name, description, review: stagedPath, touches, sandbox: sandboxResult.summary },
         () => selfdev.commit(name),
       );
     },
