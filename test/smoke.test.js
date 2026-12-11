@@ -469,3 +469,30 @@ test('POST /demo/propose is rate-limited per address (default: 5 per 15 min)', a
   const sixth = await attempt();
   assert.strictEqual(sixth.status, 429);
 });
+
+test('GET /mcp/demo: a real MCP connection, fixed public path, no secret - but only a safe subset', async () => {
+  const demoUrl = base + '/mcp/demo';
+  const list = await rpc('tools/list', {}, demoUrl);
+  assert.strictEqual(list.status, 200);
+  const names = list.body.result.tools.map((t) => t.name).sort();
+  assert.deepStrictEqual(names, ['approval_status', 'feature_list', 'feature_propose']);
+  // Full inputSchema is still there - a real MCP client needs it to call the tool for real.
+  assert.ok(list.body.result.tools.find((t) => t.name === 'feature_propose').inputSchema);
+
+  // Everything outside that subset is refused, not silently ignored or passed through.
+  const denied = await rpc('tools/call', { name: 'memory_search', arguments: { query: '' } }, demoUrl);
+  assert.strictEqual(denied.body.result.isError, true);
+  assert.match(text(denied.body.result), /not available over the public demo connection/);
+
+  // The one allowed action still runs the real pipeline and is still rate-limited; reuses
+  // the same per-IP counter /demo/propose uses, with a dedicated address for this test.
+  const callDemo = (headers) => fetch(demoUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: { name: 'feature_propose', arguments: { name: 'mcpdemo_arm', description: 'd', code: 'module.exports = { tools: [] };', usage_note: 'n' } } }),
+  });
+  const r = await callDemo({ 'X-Forwarded-For': '203.0.113.50' });
+  const body = (await r.json()).result;
+  assert.match(text(body), /NOT EXECUTED/);
+  await denyFromResult(text(body));
+});
