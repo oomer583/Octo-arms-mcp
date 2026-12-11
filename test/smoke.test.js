@@ -76,7 +76,7 @@ test('initialize and tools/list', async () => {
   assert.strictEqual(init.body.result.serverInfo.name, 'octo-arms');
   const list = await rpc('tools/list', {});
   const names = list.body.result.tools.map(t => t.name).sort();
-  assert.deepStrictEqual(names, ['approval_status', 'diagnose_error', 'diagnose_log', 'host_status', 'memory_delete', 'memory_get', 'memory_link', 'memory_save', 'memory_search', 'memory_update', 'toolbox_rollback', 'toolbox_status', 'toolbox_update', 'video_watch', 'webhook_send']);
+  assert.deepStrictEqual(names, ['approval_status', 'diagnose_error', 'diagnose_log', 'feature_list', 'feature_propose', 'host_status', 'memory_delete', 'memory_get', 'memory_link', 'memory_save', 'memory_search', 'memory_update', 'toolbox_rollback', 'toolbox_status', 'toolbox_update', 'video_watch', 'webhook_send']);
 });
 
 test('memory: save, duplicate, search, link, get, update, delete', async () => {
