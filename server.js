@@ -109,6 +109,12 @@ async function approvalCall(body) {
 }
 
 const server = http.createServer((req, res) => {
+  // Unauthenticated on purpose: a liveness probe (e.g. a Cloudflare Container's
+  // readiness check) needs to reach this before it has any secret. Leaks nothing.
+  if (req.method === 'GET' && req.url.split('?')[0].replace(/\/+$/, '') === '/health') {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    return res.end('ok');
+  }
   const isApproval = approvalRoute(req);
   if (!isApproval && !authorized(req)) { res.writeHead(404); return res.end(); }
   if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); return res.end(); }

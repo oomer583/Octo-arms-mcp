@@ -27,7 +27,11 @@ npm run setup      # creates .env with two fresh random secrets (never overwrite
 node server.js
 ```
 
-You should see `Octo-Arms ready on 127.0.0.1:3333 with 15 tools`.
+Or, one command for all of the above plus installing deps, running the tests, and starting it: `curl -fsSL https://raw.githubusercontent.com/oomer583/Octo-arms-mcp/main/setup.sh | bash` (see [`setup.sh`](setup.sh)).
+
+You should see `Octo-Arms ready on 127.0.0.1:3333 with 17 tools`.
+
+Want to hand Octo-Arms to other people, each in their own isolated instance with their own memory, without any of them touching your own kasa? See [`cloudflare/README.md`](cloudflare/README.md) - an invite code in, a private MCP URL out, one container per person.
 
 The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_SECRET>`. You can also send `Authorization: Bearer <OCTO_ARMS_SECRET>` to `/mcp`. Treat it like a password.
 

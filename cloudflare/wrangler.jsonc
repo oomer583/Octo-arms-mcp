@@ -1,0 +1,34 @@
+{
+  "name": "octo-arms-hub",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-19",
+
+  // One container per tenant. "durable_object" scheduling means each Durable
+  // Object instance (one per tenant, addressed by tenant id) owns exactly one
+  // container instance.
+  "containers": [
+    {
+      "class_name": "OctoArmsContainer",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "../Dockerfile" } },
+      // Hard cap on concurrent containers across ALL tenants. This is the main
+      // cost/abuse brake: even if every invite code in INVITE_CODES is used at
+      // once, you never run more than this many containers. Raise it only once
+      // you trust the volume.
+      "max_instances": 10
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "OCTO_ARMS_CONTAINER", "class_name": "OctoArmsContainer" }]
+  },
+  "exports": {
+    "OctoArmsContainer": { "type": "durable-object", "storage": "sqlite" }
+  },
+
+  // Routing table: secret -> tenant id. Create with:
+  //   wrangler kv namespace create TOKENS
+  // then paste the id it prints below.
+  "kv_namespaces": [
+    { "binding": "TOKENS", "id": "REPLACE_WITH_YOUR_KV_NAMESPACE_ID" }
+  ]
+}

@@ -53,6 +53,12 @@ before(async () => {
 
 after(() => { if (child) child.kill(); if (receiver) receiver.close(); fs.rmSync(DIR, { recursive: true, force: true }); });
 
+test('GET /health answers 200 with no secret needed', async () => {
+  const r = await fetch(base + '/health');
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(await r.text(), 'ok');
+});
+
 test('rejects wrong secret and wrong method', async () => {
   const bad = await rpc('ping', {}, base + '/mcp/' + 'x'.repeat(48));
   assert.strictEqual(bad.status, 404);
