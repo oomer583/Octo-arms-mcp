@@ -82,7 +82,7 @@ test('initialize and tools/list', async () => {
   assert.strictEqual(init.body.result.serverInfo.name, 'octo-arms');
   const list = await rpc('tools/list', {});
   const names = list.body.result.tools.map(t => t.name).sort();
-  assert.deepStrictEqual(names, ['approval_status', 'diagnose_error', 'diagnose_log', 'feature_list', 'feature_propose', 'feature_remove', 'host_status', 'memory_delete', 'memory_get', 'memory_link', 'memory_save', 'memory_search', 'memory_update', 'toolbox_rollback', 'toolbox_status', 'toolbox_update', 'webhook_send']);
+  assert.deepStrictEqual(names, ['approval_status', 'diagnose_error', 'diagnose_log', 'feature_list', 'feature_propose', 'feature_remove', 'host_status', 'memory_delete', 'memory_get', 'memory_link', 'memory_save', 'memory_search', 'memory_update', 'toolbox_rollback', 'toolbox_status', 'toolbox_update', 'webhook_send', 'webhook_targets']);
 });
 
 test('memory: save, duplicate, search, link, get, update, delete', async () => {
@@ -213,6 +213,16 @@ test('gate: webhook input is validated', async () => {
   assert.strictEqual(bad.isError, true);
   const arr = await call('webhook_send', { event: 'ok', payload: [1] });
   assert.strictEqual(arr.isError, true);
+});
+
+test('webhook_targets: lists what this server has configured, and webhook_send rejects an unknown target before any approval is created', async () => {
+  const before = received.length;
+  const names = text(await call('webhook_targets', {}));
+  assert.match(names, /- default/);
+  const bad = await call('webhook_send', { event: 'x', target: 'nope' });
+  assert.strictEqual(bad.isError, true);
+  assert.match(text(bad), /No webhook target named "nope".*default/s);
+  assert.strictEqual(received.length, before, 'a rejected target name never reaches the approval gate');
 });
 
 test('gate: unknown POST actions are rejected', async () => {

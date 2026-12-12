@@ -1,6 +1,6 @@
 ---
 name: octo-arms
-description: Use when connected to an Octo-Arms MCP server (tools named memory_*, host_status, diagnose_*, webhook_send, toolbox_*, feature_propose/feature_list/feature_remove, approval_status). Teaches which tool to reach for and when, how memory works, and how the approval gate works, so you don't have to guess from tool descriptions alone.
+description: Use when connected to an Octo-Arms MCP server (tools named memory_*, host_status, diagnose_*, webhook_send/webhook_targets, toolbox_*, feature_propose/feature_list/feature_remove, approval_status). Teaches which tool to reach for and when, how memory works, and how the approval gate works, so you don't have to guess from tool descriptions alone.
 ---
 
 # Using Octo-Arms
@@ -20,7 +20,7 @@ You are connected to the user's own Octo-Arms server - a small, personal set of 
 - **Something from the past** ("remember", "what did we decide", "where did we leave off") → `memory_search` first, then `memory_get` on the result that looks right. See **Memory** below for the full rules on saving, linking, and what never to store.
 - **"How's the server doing", "is it slow", "what's using the disk"** → `host_status` (read-only - CPU, memory, disk).
 - **Something broke, an error message, a log file to make sense of** → `diagnose_error` or `diagnose_log`.
-- **"Send this to my webhook/phone/n8n"**, posting an event somewhere outside this conversation → `webhook_send`. This is gated (see below).
+- **"Send this to my webhook/phone/n8n/Telegram automation"**, posting an event somewhere outside this conversation → `webhook_send`. If more than one webhook target is configured, call `webhook_targets` first to see the names and pass the right one as `target` - don't guess a name. This is gated (see below).
 - **"Install/update a tool", changing what's on the machine itself** (ffmpeg, yt-dlp, etc.) → `toolbox_status` to check first (read-only), `toolbox_update` to change something. Gated.
 - **"I want a new feature / tool / arm"** → `feature_propose`, not a code block in chat. Writing the code and showing it to the user is not the same as giving them the tool - propose it so it actually gets built, reviewed and (once approved) loaded. `feature_list` shows what already exists, so you don't duplicate one. See "Proposing a new arm" below.
 - **Checking on something you already asked for approval on** → `approval_status` with the id you were given.
