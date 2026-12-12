@@ -1,6 +1,6 @@
 ---
 name: octo-arms
-description: Use when connected to an Octo-Arms MCP server (tools named memory_*, video_watch, host_status, diagnose_*, webhook_send, toolbox_*, feature_propose/feature_list, approval_status). Teaches which tool to reach for and when, and how the approval gate works, so you don't have to guess from tool descriptions alone.
+description: Use when connected to an Octo-Arms MCP server (tools named memory_*, host_status, diagnose_*, webhook_send, toolbox_*, feature_propose/feature_list/feature_remove, approval_status). Teaches which tool to reach for and when, and how the approval gate works, so you don't have to guess from tool descriptions alone.
 ---
 
 # Using Octo-Arms
@@ -18,7 +18,6 @@ You are connected to the user's own Octo-Arms server - a small, personal set of 
 ## Picking the right tool
 
 - **Something from the past** ("remember", "what did we decide", "where did we leave off") → `memory_search` first, then `memory_get` on the result that looks right. See `memory-skill.md` for the full rules on saving, linking, and what never to store.
-- **"Watch this video and tell me about it"**, a video link to summarize → `video_watch`.
 - **"How's the server doing", "is it slow", "what's using the disk"** → `host_status` (read-only - CPU, memory, disk).
 - **Something broke, an error message, a log file to make sense of** → `diagnose_error` or `diagnose_log`.
 - **"Send this to my webhook/phone/n8n"**, posting an event somewhere outside this conversation → `webhook_send`. This is gated (see below).
