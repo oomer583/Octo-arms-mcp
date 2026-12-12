@@ -29,7 +29,7 @@ node server.js
 
 Or, one command for all of the above plus installing deps, running the tests, and starting it: `curl -fsSL https://raw.githubusercontent.com/oomer583/Octo-arms-mcp/main/setup.sh | bash` (see [`setup.sh`](setup.sh)).
 
-You should see `Octo-Arms ready on 127.0.0.1:3333 with 17 tools`. The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_SECRET>` (or send `Authorization: Bearer <OCTO_ARMS_SECRET>` to `/mcp`). Treat it like a password.
+You should see `Octo-Arms ready on 127.0.0.1:3333 with 18 tools`. The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_SECRET>` (or send `Authorization: Bearer <OCTO_ARMS_SECRET>` to `/mcp`). Treat it like a password.
 
 **Connecting an AI assistant:** use any MCP client that supports remote HTTP servers. If your client runs on another machine (a hosted chat app, say), the server has to be reachable from the internet - a tunnel such as Cloudflare Tunnel, Tailscale Funnel or ngrok. Read **Safety** below first. Then give the assistant [`docs/octo-arms-skill.md`](docs/octo-arms-skill.md) - paste the body into its custom instructions, or if you use Claude, drop the file into your skills folder as-is. Without it, the assistant won't know to use memory at the right moment, will show you code instead of proposing it as an arm, or won't know what to do when something comes back `NOT EXECUTED`. As arms get added at runtime, their own usage notes build up in [`docs/arms-skill.md`](docs/arms-skill.md) too - the skill above points to it. **Only tested against Claude so far** - if you try a different assistant, we'd like to hear how it went.
 
