@@ -91,6 +91,8 @@ Ask whatever AI you have connected for a new tool in plain language ("I want an 
 
 Arms that change things in the real world (sending, posting, deleting) must not rely on a sentence in the tool description. Octo-Arms enforces approval in code: the model calls a gated tool (`webhook_send`, `toolbox_update`, `feature_propose`), nothing runs, and it gets a pending id. A human releases or cancels it on a separate endpoint, with a separate secret the model never holds:
 
+**This is not the same as an assistant that "asks before acting."** Many AI products already prompt for confirmation before a risky step, and that is a real, useful behavior - but it is a behavior. It lives in that product's own client code, it only works because the model follows its instructions, and it does not travel with the model to a different client, a different harness, or a modified system prompt. Octo-Arms's gate is not instructions the model is asked to follow; it is a second secret (`OCTO_ARMS_APPROVE_SECRET`) that the model is never given and the approval endpoint never accepts the model's own secret for. A gated tool's code literally does not run until that second secret shows up on a separate channel - there is no version of the model, cooperative or compromised, well-behaved or jailbroken, that can produce it. The question worth asking of any "AI asks permission" feature is "who holds the key, and can the thing being supervised forge it" - here the answer is: the human alone, and no.
+
 ```
 curl -X POST http://127.0.0.1:3333/approve/<OCTO_ARMS_APPROVE_SECRET> -d '{"action":"list"}'
 curl -X POST http://127.0.0.1:3333/approve/<OCTO_ARMS_APPROVE_SECRET> -d '{"action":"approve","id":"<id>"}'
