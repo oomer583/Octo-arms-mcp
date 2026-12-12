@@ -16,6 +16,14 @@
 
 > 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 83 tests (`npm test`).
 
+## 🎬 Demo video
+
+[![Watch the Octo Arms demo on YouTube (2:31)](docs/demo-video.png)](https://www.youtube.com/watch?v=qg_yiBKN1Tk)
+
+Click the image to watch on YouTube (2:31): what Octo Arms is, a real feature request going through the approval gate on the live demo server, then how to set it up yourself or deploy it to Render.
+
+<sub>Narration generated with Kokoro TTS. Music: "Familiar Roads" by [Tanner Helland](https://github.com/tannerhelland/free-music), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The chat, Discord and setup screens are real recordings; interface labels are shown in English and approval links and secrets are hidden on purpose.</sub>
+
 ## 🚀 Quick start
 
 Needs Node 18.15 or newer. Nothing else to install.
