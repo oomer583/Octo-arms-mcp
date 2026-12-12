@@ -1,7 +1,7 @@
 # 🐙 Octo-Arms
 
 [![CI](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml)
-![tests](https://img.shields.io/badge/tests-79%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-75%20passing-brightgreen)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 ![node](https://img.shields.io/badge/node-%E2%89%A518.15-339933?logo=nodedotjs&logoColor=white)
 ![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
@@ -14,7 +14,7 @@
 - 📦 **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
 - 🔒 **Safe by default.** Listens on `127.0.0.1`, requires a long secret, gates anything that changes the real world behind human approval, and refuses to store anything that looks like a password or API key.
 
-> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 73 tests (`npm test`).
+> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 75 tests (`npm test`).
 
 ## 🚀 Quick start
 
@@ -60,25 +60,17 @@ You should see `Octo-Arms ready on 127.0.0.1:3333 with 17 tools`. The setup prin
 | `feature_list` | Names of the arms Octo-Arms already has (read-only) |
 | `feature_propose` | Propose a brand-new arm; code-scanned, staged for human review, approval needed |
 | `feature_remove` | Remove a previously self-added arm by name; refuses built-in arms outright, approval needed |
-| `video_watch` | Send a video to your own video service; get a timestamped transcript and a 12-frame contact sheet (read-only) |
 | `webhook_send` | Send one JSON event to a configured URL (approval needed) |
 
 Memory node types: `event`, `project`, `decision`, `idea`, `person`, `note`. A title is up to 120 characters and a summary up to 1500; longer notes should be split into linked nodes.
 
 `diagnose_error`/`diagnose_log` don't contain a model: they look the error up in [`knowledge/known-errors.json`](knowledge/known-errors.json), check a few allow-listed tool versions against the documented minimum, and return redacted evidence (secrets, user names, IPs, e-mails stripped) for the assistant to reason from - or say plainly that nothing matched. `diagnose_log` only reads `.log`/`.txt`/`.out`/`.err` files inside folders listed in `OCTO_ARMS_LOG_DIRS`; anything outside those folders, or a symlink pointing out of them, is refused.
 
-`video_watch` sends a video to a service you run (`OCTO_ARMS_VIDEO_SERVICE_URL`, optional token) and gets back a timestamped transcript plus one image holding 12 frames in a 4x3 grid. Octo-Arms itself never fetches or downloads videos - the reference service, [`examples/local-video-service.js`](examples/local-video-service.js), works on your own video files (needs `ffmpeg`/`ffprobe`):
-
-```bash
-VIDEO_SERVICE_DIRS=/path/to/videos node examples/local-video-service.js
-# in .env:  OCTO_ARMS_VIDEO_SERVICE_URL=http://127.0.0.1:3340/
-```
-
 `toolbox_update`/`toolbox_rollback` manage programs under `<OCTO_ARMS_HOME>/tools` (default `~/.octo-arms/tools`) by full path, never touching your system installation or PATH - today, Deno. Updates download the official GitHub release (host allow-list checked on every redirect), verify the published sha256, and run the new binary to confirm its version before switching; the previous version is kept for rollback.
 
 ## 🌱 Growing itself
 
-Ask whatever AI you have connected for a new tool in plain language ("I want an arm that checks the weather") - not by writing the JS yourself. It calls `feature_propose`, and from there it's out of its hands:
+Ask whatever AI you have connected for a new tool in plain language ("I want an arm that checks the weather", or "give yourself a tool to watch videos by sending them to a transcription service I run") - not by writing the JS yourself. It calls `feature_propose`, and from there it's out of its hands:
 
 1. The tool's own description tells the AI to refuse outright, and write nothing, if the feature would run an OS/shell command or reach outside what it needs.
 2. [`lib/selfdev.js`](lib/selfdev.js) scans the code and rejects it, before anything is written, if it requires `child_process`, `vm`, `worker_threads` or `inspector`, calls `process.binding`, `eval`, or the `Function` constructor - or if it doesn't parse or doesn't export `{ tools: [...] }`.

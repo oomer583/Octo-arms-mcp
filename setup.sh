@@ -73,12 +73,10 @@ if [ -t 0 ] && [ -z "${OCTO_ARMS_NONINTERACTIVE:-}" ]; then
   set_if_given OCTO_ARMS_DISCORD_WEBHOOK_URL  "Discord webhook URL (Server Settings > Integrations > Webhooks)"
   set_if_given OCTO_ARMS_TELEGRAM_BOT_TOKEN   "Telegram bot token (from @BotFather)"
   set_if_given OCTO_ARMS_TELEGRAM_CHAT_ID     "Telegram chat id to notify"
-  set_if_given OCTO_ARMS_VIDEO_SERVICE_URL    "video_watch service URL"
-  set_if_given OCTO_ARMS_VIDEO_SERVICE_TOKEN  "video_watch service token"
   set_if_given OCTO_ARMS_LOG_DIRS             "log folders diagnose_log may read"
 else
   say ""
-  say "Running non-interactively, so skipping the optional extras (webhook, video service, log dirs)."
+  say "Running non-interactively, so skipping the optional extras (webhook, log dirs)."
   say "Fill those into $ENV_FILE later if you want those specific arms."
 fi
 
