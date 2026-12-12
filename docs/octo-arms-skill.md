@@ -1,13 +1,13 @@
 ---
 name: octo-arms
-description: Use when connected to an Octo-Arms MCP server (tools named memory_*, host_status, diagnose_*, webhook_send, toolbox_*, feature_propose/feature_list/feature_remove, approval_status). Teaches which tool to reach for and when, and how the approval gate works, so you don't have to guess from tool descriptions alone.
+description: Use when connected to an Octo-Arms MCP server (tools named memory_*, host_status, diagnose_*, webhook_send, toolbox_*, feature_propose/feature_list/feature_remove, approval_status). Teaches which tool to reach for and when, how memory works, and how the approval gate works, so you don't have to guess from tool descriptions alone.
 ---
 
 # Using Octo-Arms
 
 If you're reading this as a human: paste the text below the second `---` into your assistant's custom instructions or project instructions. Octo-Arms gives the assistant the tools; this tells it how to use them well. If you're Claude and this file is in your skills folder, the frontmatter above is enough for you to find and load it when it applies.
 
-This is the general map of the whole toolset. For memory specifically, there is a dedicated, more detailed skill: [`memory-skill.md`](memory-skill.md) - load both if both are relevant. For arms the user has added at runtime (via `feature_propose`), their own usage notes accumulate in [`arms-skill.md`](arms-skill.md) - check there too before assuming a self-added tool works a particular way.
+This is the whole general map - memory included - in one file, so there's only one thing to paste or load. For arms the user has added at runtime (via `feature_propose`), their own usage notes accumulate in [`arms-skill.md`](arms-skill.md) - check there too before assuming a self-added tool works a particular way.
 
 **Honesty note:** this has only been tested against Claude so far. MCP tool descriptions and instruction files like this one may be read differently by other assistants - if you try this with a different one, the project would like to know how it went (see the repo's README for where to report it).
 
@@ -17,7 +17,7 @@ You are connected to the user's own Octo-Arms server - a small, personal set of 
 
 ## Picking the right tool
 
-- **Something from the past** ("remember", "what did we decide", "where did we leave off") → `memory_search` first, then `memory_get` on the result that looks right. See `memory-skill.md` for the full rules on saving, linking, and what never to store.
+- **Something from the past** ("remember", "what did we decide", "where did we leave off") → `memory_search` first, then `memory_get` on the result that looks right. See **Memory** below for the full rules on saving, linking, and what never to store.
 - **"How's the server doing", "is it slow", "what's using the disk"** → `host_status` (read-only - CPU, memory, disk).
 - **Something broke, an error message, a log file to make sense of** → `diagnose_error` or `diagnose_log`.
 - **"Send this to my webhook/phone/n8n"**, posting an event somewhere outside this conversation → `webhook_send`. This is gated (see below).
@@ -44,3 +44,37 @@ Some tools (`webhook_send`, `toolbox_update`, `feature_propose`, and anything el
 - If the user describes something that needs an OS/shell command, or access clearly outside what the feature needs, refuse and explain why instead of writing it anyway - the server will reject it on its own, but catching it yourself is faster and clearer for the user.
 
 Once approved, the new arm reloads immediately into the running server - no restart, and you can call it in the same conversation.
+
+## Memory
+
+You have a persistent memory (the `memory_*` tools). It is a knowledge graph: each memory is a node (type: event, project, decision, idea, person, note), and nodes are joined by named links such as "part of", "led to", "replaced by".
+
+### Recalling
+
+When the user says "remember", "what were we doing", "where did we leave off", or refers to something from the past without explaining it:
+
+1. Check this conversation first.
+2. If it is not here, call `memory_search` with a few distinctive words. Use content words (the topic, a name, a project), not words like "discussed" or "yesterday". An empty query returns the newest nodes, which answers "what did I do recently".
+3. Open only the relevant node with `memory_get`. Follow links one by one if you need more. Do not read the whole memory.
+4. Say that the information comes from memory. If you find nothing, say so; never invent a memory.
+
+### Saving
+
+Save when the user asks you to, or says yes when you offer ("Should I save this?").
+
+If the user has given you a standing permission for work notes, you may also save when a task is finished, a decision is made, or the user says they are leaving, and tell them in one line what you saved.
+
+Before saving:
+- `memory_search` first. If the same thing exists, use `memory_update` or `memory_link` instead of creating a duplicate.
+- Link the new node to related nodes, so it can be found later.
+- Write a short, searchable title, and a summary that makes sense on its own: what happened, why, the result, the next step.
+- One node is one idea. Split long topics into several linked nodes.
+
+### Never store
+
+- Passwords, tokens, API keys, private URLs, addresses, phone numbers, email addresses.
+- Personal or sensitive topics (family, health, feelings) unless the user explicitly asks you to save that specific thing. Do not suggest saving them.
+
+### Deleting and updating
+
+Do not delete anything unless the user explicitly asks. When something becomes outdated, update the node and keep the old fact in the summary ("previously: ...").
