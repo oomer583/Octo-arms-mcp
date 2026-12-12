@@ -1,7 +1,7 @@
 # 🐙 Octo-Arms
 
 [![CI](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml)
-![tests](https://img.shields.io/badge/tests-75%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-83%20passing-brightgreen)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 ![node](https://img.shields.io/badge/node-%E2%89%A518.15-339933?logo=nodedotjs&logoColor=white)
 ![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
@@ -14,7 +14,7 @@
 - 📦 **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
 - 🔒 **Safe by default.** Listens on `127.0.0.1`, requires a long secret, gates anything that changes the real world behind human approval, and refuses to store anything that looks like a password or API key.
 
-> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 75 tests (`npm test`).
+> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 83 tests (`npm test`).
 
 ## 🚀 Quick start
 
@@ -60,7 +60,8 @@ You should see `Octo-Arms ready on 127.0.0.1:3333 with 17 tools`. The setup prin
 | `feature_list` | Names of the arms Octo-Arms already has (read-only) |
 | `feature_propose` | Propose a brand-new arm; code-scanned, staged for human review, approval needed |
 | `feature_remove` | Remove a previously self-added arm by name; refuses built-in arms outright, approval needed |
-| `webhook_send` | Send one JSON event to a configured URL (approval needed) |
+| `webhook_send` | Send one JSON event to a configured webhook target, by name (approval needed) |
+| `webhook_targets` | Names of the webhook targets configured in `.env` (read-only) |
 
 Memory node types: `event`, `project`, `decision`, `idea`, `person`, `note`. A title is up to 120 characters and a summary up to 1500; longer notes should be split into linked nodes.
 
@@ -101,7 +102,9 @@ Each approval is single use, expires after 10 minutes (`OCTO_ARMS_APPROVAL_TTL_M
 **Approving from your phone.** Typing `curl` every time is fine from a terminal, not from a phone. The moment anything is proposed, Octo-Arms pushes through whichever of these you've configured - any combination:
 
 - `OCTO_ARMS_DISCORD_WEBHOOK_URL` and/or `OCTO_ARMS_TELEGRAM_BOT_TOKEN` + `OCTO_ARMS_TELEGRAM_CHAT_ID` - straight to Discord/Telegram's own API, no middleman, no second process to host anywhere.
-- `OCTO_ARMS_WEBHOOK_URL` (+ optional token) - the original generic channel: one JSON POST to any URL, for an n8n workflow or any relay you already have.
+- `OCTO_ARMS_WEBHOOK_URL` (+ optional token) - the original generic channel: one JSON POST, for an n8n workflow or any relay you already have.
+
+**Multiple webhook targets.** `webhook_send` isn't limited to the one destination above. Add `OCTO_ARMS_WEBHOOK_URL_<NAME>` (+ optional `OCTO_ARMS_WEBHOOK_TOKEN_<NAME>`) for as many named targets as you want - one per automation (your Telegram bot's n8n trigger, a second MCP-capable service, anything that takes a webhook). The model picks a target by name (`webhook_targets` lists what's configured) and never supplies a URL itself; with only one target configured, naming it is optional. Each call still goes through the same approval gate as everything else - adding targets never bypasses it.
 
 If `OCTO_ARMS_PUBLIC_URL` is also set, that push carries three ready-made links (`/approve/<secret>/<id>` to review read-only, `/<id>/yes` to approve, `/<id>/no` to deny) - still gated by `OCTO_ARMS_APPROVE_SECRET`, which the model never holds. One real caveat: if whatever carries the notification pre-fetches links for a thumbnail, that could resolve `yes`/`no` before you read it - this happened for real with Discord, which is why `approve`/`deny` links are sent wrapped in `<...>` there, and why Telegram's message disables link previews outright. The read-only review link is left bare in both.
 
