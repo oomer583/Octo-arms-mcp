@@ -1,0 +1,73 @@
+name: Film - main v0.3 verified cut
+on:
+  push:
+    branches: [feat/build4all-proof]
+    paths:
+      - '.github/workflows/film-v03.yml'
+      - 'film-v03/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 8fcd7892aa398300b44fbe7d9e6d9213745aec94
+          path: main-snapshot
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify and record actual main behavior
+        run: |
+          mkdir -p film-output
+          node film-v03/capture.cjs main-snapshot film-output
+      - name: Recover existing film and editable production assets
+        run: |
+          curl --fail --location --retry 2 --max-time 120 'https://octo-arms.gamerzartist.chatgpt.site/film.mp4' -o original.mp4
+          curl --fail --location --retry 2 --max-time 120 'https://octo-arms.gamerzartist.chatgpt.site/Octo-Arms-Studio.zip' -o studio.zip
+          unzip -q studio.zip -d studio
+          STUDIO_DIR="$(dirname "$(find studio -name studio.js -print -quit)")"
+          test -f "$STUDIO_DIR/audio/soundtrack.wav"
+          echo "STUDIO_DIR=$STUDIO_DIR" >> "$GITHUB_ENV"
+          ffprobe -v error -show_entries format=duration original.mp4
+      - name: Render corrected cut
+        run: |
+          python -m pip install Pillow
+          python film-v03/render.py film-output original.mp4 "$STUDIO_DIR"
+          ffprobe -v error -show_entries format=duration,size film-output/Octo-Arms-main-v0.3.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Octo-Arms-main-v0.3-verified
+          path: film-output/
+          if-no-files-found: error
+  publish:
+    needs: render
+    if: github.ref == 'refs/heads/feat/build4all-proof'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/build4all-proof
+      - uses: actions/download-artifact@v4
+        with:
+          name: Octo-Arms-main-v0.3-verified
+          path: film-v03/output
+      - name: Save verified film in PR branch
+        run: |
+          test "$(stat -c %s film-v03/output/Octo-Arms-main-v0.3.mp4)" -lt 90000000
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add film-v03/output/
+          if ! git diff --cached --quiet; then
+            git commit -m 'Add verified main v0.3.0 film and recorded MCP responses'
+            git push origin HEAD:feat/build4all-proof
+          fi

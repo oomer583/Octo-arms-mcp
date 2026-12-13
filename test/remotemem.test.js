@@ -1,98 +1,140 @@
 'use strict';
-// Tests lib/remotemem.js against a tiny fake HTTP server that speaks the
-// same shape as Upstash's REST API (POST body is a Redis command array,
-// JSON reply is { result }). No real network, no real Upstash account.
-const { test, before, after, beforeEach } = require('node:test');
-const assert = require('node:assert');
-const http = require('node:http');
+const { test, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+let remote;
 
-let server;
-let base;
-const store = new Map();
-let fail = false; // when true, the fake Upstash answers with an error
+const before = { ...process.env };
+const fetch = global.fetch;
+const note = {
+  id: 'm1', type: 'note', title: 'বিজ্ঞান', summary: 'Science fair', tags: ['café'],
+  date: '2026-12-11', created: '2026-12-11T18:00:00Z',
+};
+const graph = { counter: 1, nodes: { m1: note }, links: [] };
+const snapshot = n => JSON.stringify({ ...graph, counter: n });
+const reply = result => new Response(JSON.stringify({ result }));
+let dir, file, cache, writes;
 
-before(async () => {
-  server = http.createServer((req, res) => {
-    let body = '';
-    req.on('data', (c) => { body += c; });
-    req.on('end', () => {
-      if (fail) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ error: 'forced failure' }));
-      }
-      const [cmd, key, value] = JSON.parse(body);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      if (cmd === 'SET') { store.set(key, value); return res.end(JSON.stringify({ result: 'OK' })); }
-      if (cmd === 'GET') { return res.end(JSON.stringify({ result: store.has(key) ? store.get(key) : null })); }
-      res.end(JSON.stringify({ error: 'unknown command' }));
-    });
+beforeEach(() => {
+  // Each fixture starts a fresh mirror (including its paused/queue state).
+  delete require.cache[require.resolve('../lib/remotemem')];
+  remote = require('../lib/remotemem'); // intentionally before loading config
+  Object.assign(process.env, {
+    UPSTASH_REDIS_REST_URL: 'https://mirror.invalid',
+    UPSTASH_REDIS_REST_TOKEN: 'test-token',
+    OCTO_ARMS_MEMORY_KEY: 'graph-fixture',
   });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  base = 'http://127.0.0.1:' + server.address().port;
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'octo-remotemem-'));
+  file = path.join(dir, 'memory.json');
+  cache = null;
+  writes = [];
+  global.fetch = async (_url, options) => {
+    const [cmd, key, value] = JSON.parse(options.body);
+    assert.equal(key, 'graph-fixture');
+    assert.equal(options.headers.Authorization, 'Bearer test-token');
+    assert.equal(options.redirect, 'error');
+    assert.ok(options.signal instanceof AbortSignal);
+    if (cmd === 'GET') return reply(cache);
+    assert.equal(cmd, 'SET');
+    cache = value;
+    writes.push(value);
+    return reply('OK');
+  };
 });
 
-after(() => { server.close(); });
-beforeEach(() => { store.clear(); fail = false; });
-
-function freshModule(env) {
-  const prevUrl = process.env.UPSTASH_REDIS_REST_URL;
-  const prevToken = process.env.UPSTASH_REDIS_REST_TOKEN;
-  const prevKey = process.env.OCTO_ARMS_MEMORY_KEY;
-  Object.assign(process.env, env);
-  const resolved = require.resolve('../lib/remotemem');
-  delete require.cache[resolved];
-  const mod = require('../lib/remotemem');
-  // restore so later tests in this process aren't affected by leftover env
-  return { mod, restore: () => {
-    process.env.UPSTASH_REDIS_REST_URL = prevUrl;
-    process.env.UPSTASH_REDIS_REST_TOKEN = prevToken;
-    process.env.OCTO_ARMS_MEMORY_KEY = prevKey;
-    delete require.cache[resolved];
-  } };
-}
-
-test('disabled when env vars are not set: configured() is false, pull/push are no-ops', async () => {
-  const { mod, restore } = freshModule({ UPSTASH_REDIS_REST_URL: '', UPSTASH_REDIS_REST_TOKEN: '' });
-  try {
-    assert.strictEqual(mod.configured(), false);
-    assert.strictEqual(await mod.pull(path.join(os.tmpdir(), 'nope.json')), false);
-    assert.strictEqual(await mod.push('{}'), false);
-  } finally { restore(); }
+afterEach(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+  global.fetch = fetch;
+  process.env = { ...before };
 });
 
-test('push then pull round-trips the same text through the fake store', async () => {
-  const { mod, restore } = freshModule({ UPSTASH_REDIS_REST_URL: base, UPSTASH_REDIS_REST_TOKEN: 'test-token', OCTO_ARMS_MEMORY_KEY: 'k1' });
-  try {
-    assert.strictEqual(mod.configured(), true);
-    const payload = JSON.stringify({ counter: 2, nodes: { m1: { id: 'm1' } }, links: [] });
-    assert.strictEqual(await mod.push(payload), true);
-    assert.strictEqual(store.get('k1'), payload);
-
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'octo-remotemem-'));
-    const file = path.join(dir, 'sub', 'memory.json');
-    const restored = await mod.pull(file);
-    assert.strictEqual(restored, true);
-    assert.strictEqual(fs.readFileSync(file, 'utf8'), payload);
-    fs.rmSync(dir, { recursive: true, force: true });
-  } finally { restore(); }
+test('configuration follows environment loaded after require, and missing token disables requests', async () => {
+  assert.equal(remote.configured(), true);
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  assert.equal(remote.configured(), false);
+  assert.equal(await remote.pull(file), false);
+  assert.equal(await remote.push(snapshot(1)), false);
+  assert.deepEqual(writes, []);
 });
 
-test('pull returns false (does not throw) when nothing has been pushed yet', async () => {
-  const { mod, restore } = freshModule({ UPSTASH_REDIS_REST_URL: base, UPSTASH_REDIS_REST_TOKEN: 'test-token', OCTO_ARMS_MEMORY_KEY: 'never-set' });
-  try {
-    const file = path.join(os.tmpdir(), 'octo-remotemem-empty-' + Date.now() + '.json');
-    assert.strictEqual(await mod.pull(file), false);
-    assert.strictEqual(fs.existsSync(file), false);
-  } finally { restore(); }
+test('cold restore preserves UTF-8 and always leaves an existing local file alone', async () => {
+  assert.equal(await remote.pull(file), false);
+  assert.equal(fs.existsSync(file), false);
+  assert.equal(await remote.push(snapshot(1)), true);
+  assert.equal(await remote.pull(file), true);
+  assert.equal(fs.readFileSync(file, 'utf8'), snapshot(1));
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o077, 0);
+  cache = snapshot(2);
+  assert.equal(await remote.pull(file), false);
+  assert.equal(fs.readFileSync(file, 'utf8'), snapshot(1));
+  assert.deepEqual(fs.readdirSync(dir), ['memory.json']);
 });
 
-test('push rejects (caller must catch) when the remote store errors', async () => {
-  const { mod, restore } = freshModule({ UPSTASH_REDIS_REST_URL: base, UPSTASH_REDIS_REST_TOKEN: 'test-token', OCTO_ARMS_MEMORY_KEY: 'k2' });
+test('partial graphs, bad counters, dangling links and malformed responses leave disk untouched', async () => {
+  for (const value of [
+    false, '', 'not json', '{}', JSON.stringify({ ...graph, counter: 0 }),
+    JSON.stringify({ ...graph, nodes: { m1: { id: 'm1' } } }),
+    JSON.stringify({ ...graph, links: [{ from: 'm1', to: 'm2', relation: 'supports' }] }),
+    ' '.repeat(4 * 1024 * 1024 + 1),
+  ]) {
+    cache = value;
+    await assert.rejects(remote.pull(file), /Invalid remote memory/);
+  }
+  global.fetch = async () => new Response('{}');
+  await assert.rejects(remote.pull(file), /GET failed/);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  await assert.rejects(remote.push(snapshot(2)), /paused/);
+  assert.deepEqual(writes, []);
+});
+
+test('writes serialize, coalesce queued snapshots, and always finish on the newest graph', async () => {
+  const fake = global.fetch;
+  let release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  global.fetch = async (...args) => {
+    if (JSON.parse(args[1].body)[2] === snapshot(1)) await blocked;
+    return fake(...args);
+  };
+  const first = remote.push(snapshot(1));
+  await new Promise(resolve => setImmediate(resolve));
+  const middle = remote.push(snapshot(2));
+  const last = remote.push(snapshot(3));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes, []);
+  release();
+  assert.deepEqual(await Promise.all([first, middle, last]), [true, true, true]);
+  assert.deepEqual(writes, [snapshot(1), snapshot(3)]);
+});
+
+test('URL validation and response errors do not disclose credentials or poison the queue', async () => {
+  const fake = global.fetch;
+  const original = process.env.UPSTASH_REDIS_REST_URL;
+  process.env.UPSTASH_REDIS_REST_URL = 'http://mirror.invalid';
+  await assert.rejects(remote.push(snapshot(1)), /HTTPS/);
+  process.env.UPSTASH_REDIS_REST_URL = original;
+  global.fetch = async () => new Response(JSON.stringify({ error: 'test-token' }));
+  await assert.rejects(remote.push(snapshot(1)), { message: 'Upstash SET failed' });
+  global.fetch = fake;
+  assert.equal(await remote.push(snapshot(2)), true);
+  assert.equal(cache, snapshot(2));
+});
+
+test('request deadline covers stalled response bodies', async () => {
+  const timeout = AbortSignal.timeout;
+  const controller = new AbortController();
+  let delay;
+  AbortSignal.timeout = ms => { delay = ms; return controller.signal; };
   try {
-    fail = true;
-    await assert.rejects(() => mod.push('{}'));
-  } finally { restore(); }
+    global.fetch = async (_, { signal }) => new Response(new ReadableStream({
+      start(stream) {
+        signal.addEventListener('abort', () => stream.error(new Error('aborted')));
+        setImmediate(() => controller.abort());
+      },
+    }));
+    await assert.rejects(remote.pull(file), /timed out/);
+    assert.equal(delay, 5000);
+    assert.equal(fs.existsSync(file), false);
+  } finally { AbortSignal.timeout = timeout; }
 });

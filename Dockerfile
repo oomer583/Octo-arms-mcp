@@ -1,12 +1,11 @@
-# Image for running Octo-Arms as a Cloudflare Container (see cloudflare/README.md).
-# Build context is this repo's root (so it can see server.js, lib/, arms/, scripts/).
-FROM node:20-alpine
+FROM node:24-alpine
 WORKDIR /app
-COPY package.json package-lock.json* ./
-RUN npm install --omit=dev --no-fund --no-audit || true
-COPY . .
-# Host/port are overridden per tenant by the Durable Object at container start
-# (see cloudflare/src/worker.js), these are just safe defaults for a manual run.
+COPY --chown=node:node package.json server.js ./
+COPY --chown=node:node arms/ ./arms/
+COPY --chown=node:node lib/ ./lib/
+COPY --chown=node:node knowledge/ ./knowledge/
+RUN mkdir -p /app/data /app/docs && chown node:node /app/data /app/docs
+USER node
 ENV OCTO_ARMS_HOST=0.0.0.0
 ENV OCTO_ARMS_PORT=8080
 EXPOSE 8080
