@@ -42,6 +42,9 @@ function loadArms() {
     const arm = require(path.join(dir, file));
     for (const t of arm.tools || []) tools.push(t);
   }
+  // Recipes approved through recipe_propose live as small JSON files (bounded lists of
+  // fixed text operations, never code) and load here as arm_<name> tools.
+  if (!only.length || only.includes('recipes')) tools.push(...require('./lib/recipes').loadTools());
   const seen = new Set();
   for (const t of tools) {
     if (seen.has(t.name)) throw new Error('Duplicate tool name: ' + t.name);
