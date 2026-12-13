@@ -18,7 +18,7 @@
 
 ## 🎬 Demo video
 
-[![Watch the Octo Arms demo on YouTube (2:31)](docs/demo-video.png)](https://www.youtube.com/watch?v=qg_yiBKN1Tk)
+[![Watch the Octo Arms demo on YouTube (2:53)](docs/demo-video.png)](https://www.youtube.com/watch?v=EKNLJ91MilE)
 
 Click the image to watch on YouTube (2:31): what Octo Arms is, a real feature request going through the approval gate on the live demo server, then how to set it up yourself or deploy it to Render.
 
