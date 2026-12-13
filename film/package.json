@@ -1,0 +1,7 @@
+{
+  "name":"octo-arms-film",
+  "private":true,
+  "version":"1.0.0",
+  "scripts":{"render":"node render.js","proof":"node render.js --proof"},
+  "dependencies":{"@napi-rs/canvas":"1.2.1"}
+}

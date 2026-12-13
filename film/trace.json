@@ -1,0 +1,193 @@
+{
+  "serverInfo": {
+    "name": "octo-arms-mcp",
+    "version": "0.4.0"
+  },
+  "protocolVersion": "2025-06-18",
+  "notes": [
+    {
+      "type": "project",
+      "title": "Robotics fair",
+      "summary": "School club demo. Pack the robot and spare parts."
+    },
+    {
+      "type": "decision",
+      "title": "Use the side entrance",
+      "summary": "The main doors have steps. The cart needs a ramp.",
+      "links": [
+        {
+          "target": "m1",
+          "relation": "access for"
+        }
+      ]
+    },
+    {
+      "type": "event",
+      "title": "Meet at 8:15",
+      "summary": "Bring the kit before the doors open.",
+      "links": [
+        {
+          "target": "m1",
+          "relation": "setup for"
+        }
+      ]
+    }
+  ],
+  "saved": [
+    "Saved: m1 [project] Robotics fair (2026-12-12)",
+    "Saved: m2 [decision] Use the side entrance (2026-12-12)\nLinked to: m1",
+    "Saved: m3 [event] Meet at 8:15 (2026-12-12)\nLinked to: m1"
+  ],
+  "query": "robotics fair",
+  "recall": {
+    "results": [
+      {
+        "id": "m1",
+        "type": "project",
+        "title": "Robotics fair",
+        "date": "2026-12-12",
+        "score": 3.138654,
+        "matches": [
+          "robotics",
+          "fair"
+        ],
+        "via": null,
+        "summary": "School club demo. Pack the robot and spare parts.",
+        "clipped": false
+      },
+      {
+        "id": "m2",
+        "type": "decision",
+        "title": "Use the side entrance",
+        "date": "2026-12-12",
+        "score": 1.883192,
+        "matches": [],
+        "via": {
+          "from": "m2",
+          "to": "m1",
+          "relation": "access for"
+        },
+        "summary": "The main doors have steps. The cart needs a ramp.",
+        "clipped": false
+      },
+      {
+        "id": "m3",
+        "type": "event",
+        "title": "Meet at 8:15",
+        "date": "2026-12-12",
+        "score": 1.726259,
+        "matches": [],
+        "via": {
+          "from": "m3",
+          "to": "m1",
+          "relation": "setup for"
+        },
+        "summary": "Bring the kit before the doors open.",
+        "clipped": false
+      }
+    ],
+    "truncated": false
+  },
+  "examples": [
+    {
+      "input": "Servo\nBattery\nServo",
+      "output": "- [ ] Servo\n- [ ] Battery"
+    },
+    {
+      "input": "  Motor \nMotor\nwire",
+      "output": "- [ ] Motor\n- [ ] wire"
+    }
+  ],
+  "initial": {
+    "searched": 96,
+    "candidates": [
+      [
+        "unique",
+        "checklist"
+      ],
+      [
+        "trim",
+        "unique",
+        "checklist"
+      ]
+    ],
+    "question": {
+      "input": "  Motor \nMotor\nwire",
+      "options": [
+        {
+          "output": "- [ ]   Motor \n- [ ] Motor\n- [ ] wire",
+          "count": 1
+        },
+        {
+          "output": "- [ ] Motor\n- [ ] wire",
+          "count": 1
+        }
+      ]
+    }
+  },
+  "final": {
+    "searched": 96,
+    "candidates": [
+      [
+        "trim",
+        "unique",
+        "checklist"
+      ]
+    ],
+    "question": null
+  },
+  "before": [
+    "approval_status",
+    "memory_search",
+    "memory_recall",
+    "memory_get",
+    "memory_save",
+    "memory_link",
+    "memory_update",
+    "memory_delete",
+    "recipe_preview",
+    "recipe_propose",
+    "recipe_remove"
+  ],
+  "denied": true,
+  "id": "0989600c",
+  "pending": {
+    "state": "pending",
+    "summary": "recipe_propose • 0989600c"
+  },
+  "review": {
+    "name": "arm_pack_list",
+    "steps": [
+      "trim",
+      "unique",
+      "checklist"
+    ],
+    "example": "Servo\nBattery\nServo",
+    "output": "- [ ] Servo\n- [ ] Battery",
+    "sha256": "430dbb956f1829c050c528785e4ad88287c6f1eaf8671ef88e23cea99945ee7e",
+    "examples_checked": 2
+  },
+  "approval": {
+    "ok": true,
+    "state": "done",
+    "result": "Installed arm_pack_list. Refresh tools/list to use it."
+  },
+  "after": [
+    "approval_status",
+    "memory_search",
+    "memory_recall",
+    "memory_get",
+    "memory_save",
+    "memory_link",
+    "memory_update",
+    "memory_delete",
+    "recipe_preview",
+    "recipe_propose",
+    "recipe_remove",
+    "arm_pack_list"
+  ],
+  "next": "  Wheel \nCable\nWheel",
+  "result": "- [ ] Wheel\n- [ ] Cable",
+  "persisted": "- [ ] Wheel\n- [ ] Cable",
+  "removed": true
+}
