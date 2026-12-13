@@ -9,6 +9,7 @@ const gate = require('./lib/gate');
 const notify = require('./lib/notify');
 const remotemem = require('./lib/remotemem');
 const remotearms = require('./lib/remotearms');
+const remoterecipes = require('./lib/remoterecipes');
 
 // Optional .env file next to this script (KEY=value lines). Real environment variables win.
 (function loadEnv() {
@@ -312,6 +313,14 @@ const server = http.createServer((req, res) => {
       console.log(n ? 'Restored ' + n + ' self-added arm(s) from remote store.' : 'Remote arms store configured but empty; nothing to restore.');
     } catch (e) {
       console.error('Could not restore self-added arms from remote store, continuing with what is on disk: ' + e.message);
+    }
+  }
+  if (remoterecipes.configured()) {
+    try {
+      const n = await remoterecipes.pull(require('./lib/recipes').directory());
+      console.log(n ? 'Restored ' + n + ' recipe(s) from remote store.' : 'Remote recipes store configured but empty; nothing to restore.');
+    } catch (e) {
+      console.error('Could not restore recipes from remote store, continuing with what is on disk: ' + e.message);
     }
   }
   reloadArms(); // first real load of TOOLS/BY_NAME, now that any self-added arms are back on disk

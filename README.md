@@ -47,7 +47,7 @@ You should see `Octo-Arms ready on 127.0.0.1:3333 with 21 tools`. The setup prin
 
   [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/oomer583/Octo-arms-mcp)
 
-- **"My memory keeps resetting" (or a self-added arm disappeared).** That's the free host wiping its disk on restart, not a bug. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free account at [upstash.com](https://upstash.com), no card needed). Every memory write, and every arm approved via `feature_propose`, mirrors to Upstash in the background; on startup, Octo-Arms pulls the latest copy of both down first. Leave both blank on your own always-on machine - a real disk never needed this.
+- **"My memory keeps resetting" (or a self-added arm disappeared).** That's the free host wiping its disk on restart, not a bug. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free account at [upstash.com](https://upstash.com), no card needed). Every memory write, every arm approved via `feature_propose`, and every recipe approved via `recipe_propose` mirrors to Upstash in the background; on startup, Octo-Arms pulls the latest copy of all three down first (restored recipes are re-validated before they touch the disk). Leave both blank on your own always-on machine - a real disk never needed this.
 
 ## 🛠️ Tools
 
@@ -74,7 +74,7 @@ You should see `Octo-Arms ready on 127.0.0.1:3333 with 21 tools`. The setup prin
 | `webhook_send` | Send one JSON event to a configured webhook target, by name (approval needed) |
 | `webhook_targets` | Names of the webhook targets configured in `.env` (read-only) |
 
-**Recipes** are the safe, code-free way to grow a small tool: the model only picks from eight fixed text operations, the human approves the exact steps, and the result is stored as a tiny JSON file in `data/recipes/` (not mirrored to Upstash yet, so on a free host they reset on restart). Recipes contributed by GamerzArtist.
+**Recipes** are the safe, code-free way to grow a small tool: the model only picks from eight fixed text operations, the human approves the exact steps, and the result is stored as a tiny JSON file in `data/recipes/`, mirrored to Upstash like memory and self-added arms. Recipes contributed by GamerzArtist.
 
 Memory node types: `event`, `project`, `decision`, `idea`, `person`, `note`. A title is up to 120 characters and a summary up to 1500; longer notes should be split into linked nodes.
 
