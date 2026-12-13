@@ -41,7 +41,7 @@ before(async () => {
   });
   await new Promise((r) => receiver.listen(0, '127.0.0.1', r));
   child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, OCTO_ARMS_SECRET: SECRET, OCTO_ARMS_PORT: String(PORT), OCTO_ARMS_APPROVE_SECRET: APPROVE, OCTO_ARMS_LOG_DIRS: LOGS, OCTO_ARMS_HOME: path.join(DIR, 'home'), OCTO_ARMS_WEBHOOK_URL: 'http://127.0.0.1:' + receiver.address().port + '/hook', OCTO_ARMS_PUBLIC_URL: base, OCTO_ARMS_MEMORY_FILE: path.join(DIR, 'memory.json'), OCTO_ARMS_ENV: path.join(DIR, 'none.env') },
+    env: { ...process.env, OCTO_ARMS_SECRET: SECRET, OCTO_ARMS_PORT: String(PORT), OCTO_ARMS_APPROVE_SECRET: APPROVE, OCTO_ARMS_LOG_DIRS: LOGS, OCTO_ARMS_HOME: path.join(DIR, 'home'), OCTO_ARMS_RECIPE_DIR: path.join(DIR, 'recipes'), OCTO_ARMS_WEBHOOK_URL: 'http://127.0.0.1:' + receiver.address().port + '/hook', OCTO_ARMS_PUBLIC_URL: base, OCTO_ARMS_MEMORY_FILE: path.join(DIR, 'memory.json'), OCTO_ARMS_ENV: path.join(DIR, 'none.env') },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve, reject) => {
@@ -82,7 +82,7 @@ test('initialize and tools/list', async () => {
   assert.strictEqual(init.body.result.serverInfo.name, 'octo-arms');
   const list = await rpc('tools/list', {});
   const names = list.body.result.tools.map(t => t.name).sort();
-  assert.deepStrictEqual(names, ['approval_status', 'diagnose_error', 'diagnose_log', 'feature_list', 'feature_propose', 'feature_remove', 'host_status', 'memory_delete', 'memory_get', 'memory_link', 'memory_save', 'memory_search', 'memory_update', 'toolbox_rollback', 'toolbox_status', 'toolbox_update', 'webhook_send', 'webhook_targets']);
+  assert.deepStrictEqual(names, ['approval_status', 'diagnose_error', 'diagnose_log', 'feature_list', 'feature_propose', 'feature_remove', 'host_status', 'memory_delete', 'memory_get', 'memory_link', 'memory_recall', 'memory_save', 'memory_search', 'memory_update', 'recipe_preview', 'recipe_propose', 'recipe_remove', 'toolbox_rollback', 'toolbox_status', 'toolbox_update', 'webhook_send', 'webhook_targets']);
 });
 
 test('memory: save, duplicate, search, link, get, update, delete', async () => {
@@ -520,4 +520,24 @@ test('POST /mcp/demo: a real MCP connection, fixed public path, no secret - but 
   const body = (await r.json()).result;
   assert.match(text(body), /NOT EXECUTED/);
   await denyFromResult(text(body));
+});
+
+test('private recipes use the original approval gate and stay off /mcp/demo', async () => {
+  const examples = [{ input: '  Servo  \nBattery\nServo', output: '- [ ] Servo\n- [ ] Battery' }];
+  const request = async () => text(await call('recipe_propose', { name: 'pack_list', examples })).match(/id ([a-f0-9]{8})/)[1];
+  const preview = JSON.parse(text(await call('recipe_preview', { examples })));
+  assert.deepStrictEqual(preview.candidates, [['trim', 'unique', 'checklist']]);
+  const first = await request();
+  assert.strictEqual((await approve({ action: 'deny', id: first })).body.state, 'denied');
+  assert.ok((await call('arm_pack_list', { text: 'a' })).isError);
+  const id = await request();
+  assert.strictEqual((await approve({ action: 'approve', id })).body.state, 'done');
+  assert.strictEqual(text(await call('arm_pack_list', { text: ' Wheel\nCable\nWheel' })), '- [ ] Wheel\n- [ ] Cable');
+  for (const name of ['memory_recall', 'recipe_preview', 'recipe_propose', 'recipe_remove', 'arm_pack_list']) {
+    const result = await rpc('tools/call', { name, arguments: {} }, base + '/mcp/demo');
+    assert.match(text(result.body.result), /not available over the public demo/);
+  }
+  const remove = text(await call('recipe_remove', { name: 'pack_list' })).match(/id ([a-f0-9]{8})/)[1];
+  assert.strictEqual((await approve({ action: 'approve', id: remove })).body.state, 'done');
+  assert.ok((await call('arm_pack_list', { text: 'a' })).isError);
 });

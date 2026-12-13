@@ -1,7 +1,7 @@
 # 🐙 Octo-Arms
 
 [![CI](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml)
-![tests](https://img.shields.io/badge/tests-83%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-99%20passing-brightgreen)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 ![node](https://img.shields.io/badge/node-%E2%89%A518.15-339933?logo=nodedotjs&logoColor=white)
 ![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
@@ -14,7 +14,7 @@
 - 📦 **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
 - 🔒 **Safe by default.** Listens on `127.0.0.1`, requires a long secret, gates anything that changes the real world behind human approval, and refuses to store anything that looks like a password or API key.
 
-> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 83 tests (`npm test`).
+> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 99 tests (`npm test`).
 
 ## 🎬 Demo video
 
@@ -37,7 +37,7 @@ node server.js
 
 Or, one command for all of the above plus installing deps, running the tests, and starting it: `curl -fsSL https://raw.githubusercontent.com/oomer583/Octo-arms-mcp/main/setup.sh | bash` (see [`setup.sh`](setup.sh)).
 
-You should see `Octo-Arms ready on 127.0.0.1:3333 with 18 tools`. The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_SECRET>` (or send `Authorization: Bearer <OCTO_ARMS_SECRET>` to `/mcp`). Treat it like a password.
+You should see `Octo-Arms ready on 127.0.0.1:3333 with 22 tools`. The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_SECRET>` (or send `Authorization: Bearer <OCTO_ARMS_SECRET>` to `/mcp`). Treat it like a password.
 
 **Connecting an AI assistant:** use any MCP client that supports remote HTTP servers. If your client runs on another machine (a hosted chat app, say), the server has to be reachable from the internet - a tunnel such as Cloudflare Tunnel, Tailscale Funnel or ngrok. Read **Safety** below first. Then give the assistant [`docs/octo-arms-skill.md`](docs/octo-arms-skill.md) - paste the body into its custom instructions, or if you use Claude, drop the file into your skills folder as-is. Without it, the assistant won't know to use memory at the right moment, will show you code instead of proposing it as an arm, or won't know what to do when something comes back `NOT EXECUTED`. As arms get added at runtime, their own usage notes build up in [`docs/arms-skill.md`](docs/arms-skill.md) too - the skill above points to it. **Only tested against Claude so far** - if you try a different assistant, we'd like to hear how it went.
 
@@ -53,6 +53,10 @@ You should see `Octo-Arms ready on 127.0.0.1:3333 with 18 tools`. The setup prin
 
 | Tool | What it does |
 |---|---|
+| `memory_recall` | Rank notes and follow one hop with source IDs. Try `{"query":"robotics fair","limit":3}`. Set `expand` to false for direct matches only. |
+| `recipe_preview` | Compare up to four synthetic before/after examples with 96 possible line transformations. If ambiguous, append the chosen response from `question`. |
+| `recipe_propose` | Request approval for a single matching rule, e.g. `{"name":"pack","examples":[{"input":"  Servo  \nBattery\nServo","output":"- [ ] Servo\n- [ ] Battery"}]}`. After approval refresh the tool list and call `arm_pack` with `{"text":" Wheel\nCable\nWheel"}`. |
+| `recipe_remove` | Request approval to remove a local recipe by short name, e.g. `{"name":"pack"}`. Recipes live in `data/recipes/` by default and require persistent disk. |
 | `memory_search` | Find nodes by words; empty query returns the newest nodes |
 | `memory_get` | Open one node with its links (depth 1 or 2) |
 | `memory_save` | Write a node and link it to existing ones |
