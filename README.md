@@ -1,7 +1,7 @@
 # 🐙 Octo-Arms
 
 [![CI](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml)
-![tests](https://img.shields.io/badge/tests-83%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-97%20passing-brightgreen)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 ![node](https://img.shields.io/badge/node-%E2%89%A518.15-339933?logo=nodedotjs&logoColor=white)
 ![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
@@ -14,7 +14,7 @@
 - 📦 **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
 - 🔒 **Safe by default.** Listens on `127.0.0.1`, requires a long secret, gates anything that changes the real world behind human approval, and refuses to store anything that looks like a password or API key.
 
-> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 83 tests (`npm test`).
+> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 97 tests (`npm test`).
 
 ## 🎬 Demo video
 
@@ -37,7 +37,7 @@ node server.js
 
 Or, one command for all of the above plus installing deps, running the tests, and starting it: `curl -fsSL https://raw.githubusercontent.com/oomer583/Octo-arms-mcp/main/setup.sh | bash` (see [`setup.sh`](setup.sh)).
 
-You should see `Octo-Arms ready on 127.0.0.1:3333 with 18 tools`. The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_SECRET>` (or send `Authorization: Bearer <OCTO_ARMS_SECRET>` to `/mcp`). Treat it like a password.
+You should see `Octo-Arms ready on 127.0.0.1:3333 with 21 tools`. The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_SECRET>` (or send `Authorization: Bearer <OCTO_ARMS_SECRET>` to `/mcp`). Treat it like a password.
 
 **Connecting an AI assistant:** use any MCP client that supports remote HTTP servers. If your client runs on another machine (a hosted chat app, say), the server has to be reachable from the internet - a tunnel such as Cloudflare Tunnel, Tailscale Funnel or ngrok. Read **Safety** below first. Then give the assistant [`docs/octo-arms-skill.md`](docs/octo-arms-skill.md) - paste the body into its custom instructions, or if you use Claude, drop the file into your skills folder as-is. Without it, the assistant won't know to use memory at the right moment, will show you code instead of proposing it as an arm, or won't know what to do when something comes back `NOT EXECUTED`. As arms get added at runtime, their own usage notes build up in [`docs/arms-skill.md`](docs/arms-skill.md) too - the skill above points to it. **Only tested against Claude so far** - if you try a different assistant, we'd like to hear how it went.
 
@@ -47,7 +47,7 @@ You should see `Octo-Arms ready on 127.0.0.1:3333 with 18 tools`. The setup prin
 
   [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/oomer583/Octo-arms-mcp)
 
-- **"My memory keeps resetting" (or a self-added arm disappeared).** That's the free host wiping its disk on restart, not a bug. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free account at [upstash.com](https://upstash.com), no card needed). Every memory write, and every arm approved via `feature_propose`, mirrors to Upstash in the background; on startup, Octo-Arms pulls the latest copy of both down first. Leave both blank on your own always-on machine - a real disk never needed this.
+- **"My memory keeps resetting" (or a self-added arm disappeared).** That's the free host wiping its disk on restart, not a bug. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free account at [upstash.com](https://upstash.com), no card needed). Every memory write, every arm approved via `feature_propose`, and every recipe approved via `recipe_propose` mirrors to Upstash in the background; on startup, Octo-Arms pulls the latest copy of all three down first (restored recipes are re-validated before they touch the disk). Leave both blank on your own always-on machine - a real disk never needed this.
 
 ## 🛠️ Tools
 
@@ -68,8 +68,13 @@ You should see `Octo-Arms ready on 127.0.0.1:3333 with 18 tools`. The setup prin
 | `feature_list` | Names of the arms Octo-Arms already has (read-only) |
 | `feature_propose` | Propose a brand-new arm; code-scanned, staged for human review, approval needed |
 | `feature_remove` | Remove a previously self-added arm by name; refuses built-in arms outright, approval needed |
+| `recipe_preview` | Learn a simple text transformation (trim, upper/lower case, remove duplicates, sort, checklist/bullets/numbers) from 1-4 input/output examples (read-only) |
+| `recipe_propose` | Install the learned transformation as a new `arm_<name>` tool - no code, only a fixed list of steps (approval needed) |
+| `recipe_remove` | Remove an installed recipe tool (approval needed) |
 | `webhook_send` | Send one JSON event to a configured webhook target, by name (approval needed) |
 | `webhook_targets` | Names of the webhook targets configured in `.env` (read-only) |
+
+**Recipes** are the safe, code-free way to grow a small tool: the model only picks from eight fixed text operations, the human approves the exact steps, and the result is stored as a tiny JSON file in `data/recipes/`, mirrored to Upstash like memory and self-added arms. Recipes contributed by GamerzArtist.
 
 Memory node types: `event`, `project`, `decision`, `idea`, `person`, `note`. A title is up to 120 characters and a summary up to 1500; longer notes should be split into linked nodes.
 
