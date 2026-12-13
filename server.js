@@ -1,16 +1,13 @@
 'use strict';
-// Octo-Arms: one brain, many arms. A zero-dependency MCP server (JSON-RPC over HTTP).
-// Each "arm" is a file in ./arms that exports { tools: [...] }.
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
-const gate = require('./lib/gate');
-const notify = require('./lib/notify');
-const remotemem = require('./lib/remotemem');
-const remotearms = require('./lib/remotearms');
+// Stateless JSON-RPC over HTTP. Only /health and the empty review login form
+// are public. The MCP client and human approver use different credentials.
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const pkg = require('./package.json');
 
-// Optional .env file next to this script (KEY=value lines). Real environment variables win.
+// Load environment before any module captures a configuration value.
 (function loadEnv() {
   const file = process.env.OCTO_ARMS_ENV || path.join(__dirname, '.env');
   if (!fs.existsSync(file)) return;
@@ -20,300 +17,280 @@ const remotearms = require('./lib/remotearms');
   }
 })();
 
+const gate = require('./lib/gate');
+const notify = require('./lib/notify');
+const review = require('./lib/review');
+const remotemem = require('./lib/remotemem');
+const remotearms = require('./lib/remotearms');
+
 const SECRET = process.env.OCTO_ARMS_SECRET || '';
 if (SECRET.length < 32) {
-  console.error('OCTO_ARMS_SECRET is missing or shorter than 32 characters.');
-  console.error('Generate one with: node -e "console.log(require(\'crypto\').randomBytes(24).toString(\'hex\'))"');
+  console.error('OCTO_ARMS_SECRET is missing or shorter than 32 characters. Run npm run setup.');
   process.exit(1);
 }
-const PORT = Number(process.env.OCTO_ARMS_PORT) || 3333;
+if (process.env.OCTO_ARMS_APPROVE_SECRET && !gate.enabled()) {
+  console.error('Approval disabled. Use separate secrets with at least 32 characters each.');
+}
+const PORT = Number(process.env.OCTO_ARMS_PORT || 3333);
 const HOST = process.env.OCTO_ARMS_HOST || '127.0.0.1';
-const MAX_BODY = 1024 * 1024; // 1 MB
+const MAX_BODY = 1024 * 1024;
+// The first Streamable HTTP revision allowed batches. Later revisions use
+// one message per POST. Unversioned clients retain the older behavior.
+const PROTOCOLS = ['2025-03-26', '2025-06-18', '2025-11-25'];
+const only = (process.env.OCTO_ARMS_ARMS || '').split(',').map(s => s.trim()).filter(Boolean);
+const allowed = name => !only.length || only.includes(name);
+const dir = path.join(__dirname, 'arms');
 
-// ---------- load arms ----------
 function loadArms() {
-  const dir = path.join(__dirname, 'arms');
-  const only = (process.env.OCTO_ARMS_ARMS || '').split(',').map(s => s.trim()).filter(Boolean);
   const tools = [];
   for (const file of fs.readdirSync(dir).sort()) {
-    if (!file.endsWith('.js') || file.startsWith('_')) continue;
-    const name = file.slice(0, -3);
-    if (only.length && !only.includes(name)) continue;
+    if (!file.endsWith('.js') || file.startsWith('_') || !allowed(file.slice(0, -3))) continue;
     const arm = require(path.join(dir, file));
-    for (const t of arm.tools || []) tools.push(t);
+    if (!Array.isArray(arm?.tools) || !arm.tools.length) throw new Error('Missing tools in ' + file);
+    tools.push(...arm.tools);
   }
+  if (allowed('recipes')) tools.push(...require('./lib/recipes').loadTools());
   const seen = new Set();
   for (const t of tools) {
+    if (typeof t?.name !== 'string' || !t.name.trim() || typeof t.description !== 'string' ||
+        !t.description.trim() || t.inputSchema?.type !== 'object' || typeof t.handler !== 'function') {
+      throw new Error('Each tool needs a name, description, object input schema and handler.');
+    }
     if (seen.has(t.name)) throw new Error('Duplicate tool name: ' + t.name);
     seen.add(t.name);
   }
   return tools;
 }
-// Populated for real just before server.listen(), once any self-added arms have been
-// restored from the remote store (see bootstrapArms() below) - loadArms() only sees
-// what's on disk, so restoring has to happen first. Placeholder here only so `handle()`
-// below has something to close over; nothing reads TOOLS/BY_NAME before listen() runs.
+
+// Build a complete, valid replacement before publishing the new registry.
 let TOOLS = [];
 let BY_NAME = new Map();
-// require() caches by resolved path, so this does not reload or re-run the
-// arm a second time; it just gets at the memory file path it already uses.
-const MEMORY_FILE = require('./arms/memory').FILE;
-
-// Called after feature_propose's approved code lands in arms/ (see arms/selfdev.js), so a
-// newly approved arm can be used right away instead of needing `node server.js` restarted.
-// Busts the require cache for every arm file (not just the new one - cheap, and correct if
-// an arm was hand-edited on disk too) and re-derives TOOLS/BY_NAME the same way startup
-// does. Throws (and changes nothing) if the result would be invalid, e.g. a duplicate tool
-// name - the server keeps running on the last good set either way.
 function reloadArms() {
-  const dir = path.join(__dirname, 'arms');
   for (const file of fs.readdirSync(dir)) {
     if (file.endsWith('.js')) delete require.cache[require.resolve(path.join(dir, file))];
   }
-  const tools = loadArms(); // throws on a duplicate name; nothing below runs if it does
+  const tools = loadArms();
+  const byName = new Map(tools.map(t => [t.name, t]));
   TOOLS = tools;
-  BY_NAME = new Map(TOOLS.map(t => [t.name, t]));
+  BY_NAME = byName;
   return TOOLS.length;
 }
 
-const asContent = (r) => (Array.isArray(r) ? r : [{ type: 'text', text: String(r) }]);
+const asContent = r => Array.isArray(r) ? r : [{ type: 'text', text: String(r) }];
+const object = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const error = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 
-// A connection made through the fixed, public /mcp/demo path (see authorized() below) only
-// ever sees this subset - the same single real capability the unauthenticated /demo web page
-// already offers, just over the real MCP protocol instead of a bespoke form, for anyone who
-// wants to point an actual MCP client (Claude, or any other) at it instead of a browser. Not
-// a secret - there is nothing to protect here beyond what /demo already exposes to anyone.
-const DEMO_MCP_ALLOWED = new Set(['feature_propose', 'feature_list', 'approval_status']);
-
-async function handle(msg, mode, req) {
-  if (!msg || msg.id === undefined) return null; // notifications get no reply
-  const ok = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
-  const demo = mode === 'demo';
-  const tools = demo ? TOOLS.filter((t) => DEMO_MCP_ALLOWED.has(t.name)) : TOOLS;
+async function handle(msg) {
+  if (!object(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string' ||
+      (msg.id !== undefined && typeof msg.id !== 'string' && !Number.isSafeInteger(msg.id))) {
+    return error(null, -32600, 'Invalid request');
+  }
+  if (msg.id === undefined) return null; // notifications never dispatch tool calls
+  const ok = result => ({ jsonrpc: '2.0', id: msg.id, result });
+  if (msg.params !== undefined && !object(msg.params)) return error(msg.id, -32602, 'Invalid parameters');
+  const p = msg.params || {};
   switch (msg.method) {
     case 'initialize':
       return ok({
-        protocolVersion: (msg.params && msg.params.protocolVersion) || '2025-06-18',
+        protocolVersion: PROTOCOLS.includes(p.protocolVersion) ? p.protocolVersion : PROTOCOLS.at(-1),
         capabilities: { tools: {} },
-        serverInfo: { name: 'octo-arms' + (demo ? '-demo' : ''), version: '0.3.0' },
+        serverInfo: { name: pkg.name, version: pkg.version },
       });
     case 'ping':
       return ok({});
     case 'tools/list':
-      return ok({ tools: tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+      return ok({ tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
     case 'tools/call': {
-      const p = msg.params || {};
-      if (demo && !DEMO_MCP_ALLOWED.has(p.name)) {
-        return ok({ content: asContent('Error: ' + p.name + ' is not available over the public demo connection - only ' + [...DEMO_MCP_ALLOWED].join(', ') + ' are. See README for your own OCTO_ARMS_SECRET.'), isError: true });
-      }
-      if (demo && p.name === 'feature_propose' && demoRateLimited(req)) {
-        return ok({ content: asContent('Too many demo proposals from this address recently - try again in a few minutes.'), isError: true });
+      if (typeof p.name !== 'string' || (p.arguments !== undefined && !object(p.arguments))) {
+        return error(msg.id, -32602, 'Expected a tool name and an arguments object');
       }
       const tool = BY_NAME.get(p.name);
       if (!tool) return ok({ content: asContent('Error: unknown tool ' + p.name), isError: true });
       try {
         return ok({ content: asContent(await tool.handler(p.arguments || {})) });
       } catch (e) {
-        return ok({ content: asContent('Error: ' + e.message), isError: true });
+        return ok({ content: asContent('Error: ' + (e?.message || 'tool failed')), isError: true });
       }
     }
     default:
-      return { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Unknown method: ' + msg.method } };
+      return error(msg.id, -32601, 'Unknown method: ' + msg.method);
   }
 }
 
-// ---------- auth ----------
-const digest = (s) => crypto.createHash('sha256').update(String(s)).digest();
-const same = (a, b) => crypto.timingSafeEqual(digest(a), digest(b));
+const digest = s => crypto.createHash('sha256').update(s).digest();
+const same = (a, b) => typeof a === 'string' && typeof b === 'string' && crypto.timingSafeEqual(digest(a), digest(b));
+const isId = id => typeof id === 'string' && /^[0-9a-f]{8}$/.test(id);
 
-// Returns 'full' (real OCTO_ARMS_SECRET, every tool), 'demo' (fixed public path, the
-// DEMO_MCP_ALLOWED subset only, rate-limited), or false (not authorized at all, 404).
-function authorized(req) {
+function send(res, status, type, body) {
+  res.writeHead(status, { 'Content-Type': type + '; charset=utf-8' });
+  res.end(body);
+}
+const json = (res, status, value) => send(res, status, 'application/json', JSON.stringify(value));
+const html = (res, status, body) => send(res, status, 'text/html', body);
+
+function browserAllowed(req) {
+  const origin = req.headers.origin;
+  if (origin === undefined) return true; // non-browser clients
+  const local = ['localhost', '127.0.0.1', '[::1]'].map(host => 'http://' + host + ':' + req.socket.localPort);
+  return local.includes(origin) || origin === notify.publicOrigin();
+}
+
+function routeFor(req) {
   const url = req.url.split('?')[0].replace(/\/+$/, '');
-  if (url === '/mcp/demo') return 'demo';
-  if (url.startsWith('/mcp/') && same(url.slice(5), SECRET)) return 'full'; // secret in the path
-  if (url === '/mcp') {                                                    // or a Bearer header
-    const h = req.headers.authorization || '';
-    return h.startsWith('Bearer ') && same(h.slice(7), SECRET) ? 'full' : false;
+  if (url === '/health') return { type: 'health' };
+  const header = req.headers.authorization || '';
+  const bearer = header.startsWith('Bearer ') ? header.slice(7) : '';
+  if ((url === '/mcp' && same(bearer, SECRET)) ||
+      (url.startsWith('/mcp/') && same(url.slice(5), SECRET))) return { type: 'mcp' };
+  if (!gate.enabled()) return;
+  const secret = process.env.OCTO_ARMS_APPROVE_SECRET;
+  if (url === '/approve' && same(bearer, secret)) return { type: 'approve' };
+  const login = /^\/review(?:\/([0-9a-f]{8}))?$/.exec(url);
+  if (login) return { type: 'review', id: login[1] };
+  // Compatibility with existing private JSON clients and bookmarks. Legacy
+  // /yes and /no links fail closed. Notifications only ever use /review/<id>.
+  const legacy = /^\/approve\/([^/]+)(?:\/([0-9a-f]{8}))?$/.exec(url);
+  if (legacy && same(legacy[1], secret)) return { type: 'approve', id: legacy[2] };
+}
+
+function showReview(res, id) {
+  const detail = gate.detail(id);
+  return html(res, detail.state === 'unknown' ? 404 : 200, review.reviewPage(id, detail, gate.reviewToken(id)));
+}
+
+async function reviewPost(res, id, body) {
+  const form = new URLSearchParams(body);
+  const action = form.get('action');
+  if (!action) {
+    if (!same(form.get('secret'), process.env.OCTO_ARMS_APPROVE_SECRET)) {
+      return html(res, 403, review.loginPage(id, 'Check your approval secret and try again.'));
+    }
+    const item = id || form.get('id');
+    if (!isId(item)) return html(res, 400, review.loginPage('', 'Enter an eight-character request ID.'));
+    return showReview(res, item);
   }
-  return false;
-}
-
-// The human-only approval channel. Different secret from the model's, never listed as a tool.
-// Path shape after the secret is optional: "", "/<id>" (review), "/<id>/yes" or "/<id>/no"
-// (one-tap decide, for a push-notification link - see lib/notify.js). All of it needs the
-// same OCTO_ARMS_APPROVE_SECRET; the model never holds that secret, so it can't build or
-// guess these links itself.
-function approvalParts(req) {
-  const url = req.url.split('?')[0].replace(/\/+$/, '');
-  if (!gate.enabled() || !url.startsWith('/approve/')) return null;
-  const rest = url.slice('/approve/'.length).split('/').filter(Boolean); // [secret, id?, decision?]
-  if (!rest.length || !same(rest[0], process.env.OCTO_ARMS_APPROVE_SECRET)) return null;
-  return rest.slice(1); // [] or [id] or [id, decision]
-}
-
-async function approvalCall(body) {
-  const { action, id } = JSON.parse(body);
-  if (action === 'list') return { ok: true, pending: gate.list() };
-  if (action === 'approve' || action === 'deny') return gate.decide(id, action === 'approve');
-  return { ok: false, error: 'action must be list, approve or deny' };
-}
-
-const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-// A tiny, self-contained confirmation page - no external assets. This exists because a
-// plain-text response, opened from a Discord/Telegram in-app browser on a phone, can look
-// enough like "nothing happened" that a human taps away before reading it. A big colored
-// heading they cannot miss fixes that.
-function decisionPage(ok, out, decision) {
-  const approved = decision === 'yes';
-  const title = !ok ? 'Error' : approved ? 'Approved' : 'Denied';
-  const color = !ok ? '#b00020' : approved ? '#1a7f37' : '#b00020';
-  const body = !ok ? out.error : (out.result || ('State: ' + out.state));
-  return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
-    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    '<title>' + escapeHtml(title) + ' - Octo-Arms</title></head>' +
-    '<body style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;color:#1a1a1a">' +
-    '<h1 style="color:' + color + ';font-size:28px;margin-bottom:4px">' + (ok ? (approved ? '✅ ' : '❌ ') : '⚠️ ') + escapeHtml(title) + '</h1>' +
-    '<pre style="white-space:pre-wrap;font-family:inherit;font-size:15px;line-height:1.5;background:#f6f6f6;padding:12px 16px;border-radius:8px">' +
-    escapeHtml(body) + '</pre>' +
-    '<p style="color:#666;font-size:13px">You can close this page.</p></body></html>';
-}
-
-// GET side of the same channel: a human tapping a push-notification link, not a script.
-async function approvalGet(res, parts) {
-  if (parts.length === 0) {
-    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    const items = gate.list();
-    return res.end(items.length
-      ? items.map((i) => i.id + '  ' + i.summary + '  (expires ' + i.expires + ')').join('\n\n')
-      : 'No pending approvals.');
+  if (!id || form.getAll('action').length !== 1 || !['approve', 'deny'].includes(action)) {
+    return html(res, 400, review.outcomePage(id, { error: 'Choose Approve or Deny.' }));
   }
-  const [id, decision] = parts;
-  if (parts.length === 1) {
-    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    const d = gate.detail(id);
-    if (d.state === 'unknown') return res.end('Unknown id.');
-    const note = notify.buildNote(d.tool, d.args);
-    return res.end(note + '\n\nState: ' + d.state + '\nExpires: ' + d.expires + '\n\nRaw: ' + JSON.stringify(d.args));
+  if (!same(form.get('token'), gate.reviewToken(id))) {
+    return html(res, 403, review.outcomePage(id, { error: 'Reopen the request to check its current status.' }));
   }
-  if (decision !== 'yes' && decision !== 'no') { res.writeHead(400); return res.end('decision must be yes or no'); }
-  const out = await gate.decide(id, decision === 'yes');
-  res.writeHead(out.ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
-  return res.end(decisionPage(out.ok, out, decision));
+  const out = await gate.decide(id, action === 'approve');
+  return html(res, out.ok ? 200 : 409, review.outcomePage(id, out));
 }
 
-// ---------- public, unauthenticated demo ----------
-// Why this exists: some submission processes (hackathon judging, for one) explicitly
-// forbid a "try it out" link that needs a secret or special permission to open - but a
-// judge still has to be able to see this thing actually work, not just watch a video.
-// This gives them exactly one real capability, with no secret at all: proposing a new
-// arm. It runs through the IDENTICAL pipeline a connected AI would trigger (stage,
-// static scan, sandbox, approval gate) - nothing submitted here ever actually executes
-// on the real server, it only ever gets as far as "waiting for human approval", same as
-// every other feature_propose call. The two other main-secret tools (memory_*, host
-// status, etc.) are deliberately NOT reachable from here.
-const DEMO_EXPLAINER = [
-  'Octo-Arms - public demo MCP connection',
-  '',
-  'This URL is a real MCP server endpoint - no secret, nothing special to access it. Paste',
-  'it into an MCP client (Claude, or any other) as a custom connector:',
-  '',
-  '  ' + (process.env.OCTO_ARMS_PUBLIC_URL ? process.env.OCTO_ARMS_PUBLIC_URL.replace(/\/+$/, '') + '/mcp/demo' : '<this URL>'),
-  '',
-  'It exposes exactly one real capability: feature_propose, scoped the same way everywhere',
-  'else in this project - every proposal runs through a static code scan, an isolated',
-  'sandbox execution, and a human approval gate before it could ever run. Nothing submitted',
-  'here ever actually executes; it only ever reaches "waiting for approval".',
-  '',
-  'Full project: https://github.com/oomer583/Octo-arms-mcp',
-].join('\n') + '\n';
+async function approvalCall(data) {
+  if (object(data)) {
+    const { action, id } = data;
+    if (action === 'list') return { ok: true, pending: gate.list() };
+    if (action === 'review' && isId(id)) return { ok: true, ...gate.detail(id) };
+    if (isId(id) && ['approve', 'deny'].includes(action)) return gate.decide(id, action === 'approve');
+  }
+  return { ok: false, error: 'Use list, review, approve or deny with a valid request id.' };
+}
 
-const demoHits = new Map(); // ip -> timestamps (ms), so a public endpoint can't spam the real approval webhook
-function demoRateLimited(req) {
-  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
-  const windowMs = 15 * 60 * 1000;
-  const max = Number(process.env.OCTO_ARMS_DEMO_RATE_LIMIT) || 5;
-  const now = Date.now();
-  const hits = (demoHits.get(ip) || []).filter((t) => now - t < windowMs);
-  if (hits.length >= max) { demoHits.set(ip, hits); return true; }
-  hits.push(now);
-  demoHits.set(ip, hits);
-  return false;
+async function post(req, res, route, body) {
+  if (route.type === 'review') return reviewPost(res, route.id, body);
+  let data;
+  try { data = JSON.parse(body); } catch {
+    return json(res, 400, route.type === 'approve'
+      ? { ok: false, error: 'Invalid JSON' } : error(null, -32700, 'Invalid JSON'));
+  }
+  if (route.type === 'approve') return json(res, 200, await approvalCall(data));
+  const batch = Array.isArray(data);
+  if (batch && (req.headers['mcp-protocol-version'] ?? PROTOCOLS[0]) !== PROTOCOLS[0]) {
+    return json(res, 400, error(null, -32600, 'Send one JSON-RPC message per POST'));
+  }
+  const list = batch ? data : [data];
+  if (!list.length || list.length > 50) return json(res, 400, error(null, -32600, 'Expected 1 to 50 requests'));
+  const replies = (await Promise.all(list.map(handle))).filter(Boolean);
+  if (!replies.length) { res.writeHead(202); return res.end(); }
+  return json(res, 200, batch ? replies : replies[0]);
 }
 
 const server = http.createServer((req, res) => {
-  // Unauthenticated on purpose: a host's own liveness/readiness probe needs to reach this
-  // before it has any secret. Leaks nothing.
-  if (req.method === 'GET' && req.url.split('?')[0].replace(/\/+$/, '') === '/health') {
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    return res.end('ok');
+  res.setHeader('Cache-Control', 'no-store');
+  // Keep the path out of Referer while preserving Origin on same-site form posts.
+  res.setHeader('Referrer-Policy', 'strict-origin');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
+  if (!browserAllowed(req)) { res.writeHead(403); return res.end(); }
+  const route = routeFor(req);
+  if (!route) { res.writeHead(404); return res.end(); }
+  const version = req.headers['mcp-protocol-version'];
+  if (route.type === 'mcp' && version !== undefined && !PROTOCOLS.includes(version)) {
+    return json(res, 400, error(null, -32600, 'Unsupported MCP protocol version'));
   }
-  const approvalParts_ = approvalParts(req);
-  const isApproval = approvalParts_ !== null;
-  const mode = authorized(req); // 'full' | 'demo' | false
-  if (!isApproval && !mode) { res.writeHead(404); return res.end(); }
-  if (isApproval && req.method === 'GET') return approvalGet(res, approvalParts_);
-  // /mcp/demo answers a plain GET too (a browser visiting the same URL a judge pasted into
-  // an MCP client), instead of only a 405 - one single URL works either way.
-  if (mode === 'demo' && req.method === 'GET') {
-    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    return res.end(DEMO_EXPLAINER);
+  if (req.method === 'GET') {
+    if (route.type === 'health') return send(res, 200, 'text/plain', 'ok');
+    if (route.type === 'review') return html(res, 200, review.loginPage(route.id));
+    if (route.type === 'approve') {
+      if (route.id) return showReview(res, route.id);
+      return json(res, 200, { ok: true, pending: gate.list() });
+    }
   }
-  if (req.method !== 'POST') { res.writeHead(405, { Allow: isApproval ? 'GET, POST' : (mode === 'demo' ? 'GET, POST' : 'POST') }); return res.end(); }
-  let body = '';
+  if (req.method !== 'POST' || route.type === 'health' || (route.type === 'approve' && route.id)) {
+    const readOnly = route.type === 'health' || (route.type === 'approve' && route.id);
+    const allow = route.type === 'mcp' ? 'POST' : readOnly ? 'GET' : 'GET, POST';
+    res.writeHead(405, { Allow: allow });
+    return res.end();
+  }
+  const type = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  // Keep compatibility with legacy non-browser clients sending raw JSON via curl -d.
+  if ((route.type === 'review' && type !== 'application/x-www-form-urlencoded') ||
+      (route.type !== 'review' && req.headers.origin && type !== 'application/json')) {
+    res.writeHead(415);
+    return res.end();
+  }
+
+  const chunks = [];
   let size = 0;
-  req.on('data', (c) => {
-    size += c.length;
-    if (size > MAX_BODY) { res.writeHead(413); res.end(); req.destroy(); return; }
-    body += c;
-  });
-  req.on('end', async () => {
+  const limit = route.type === 'mcp' ? MAX_BODY : 16384;
+  req.on('data', c => {
     if (res.writableEnded) return;
-    if (isApproval) {
-      try {
-        const out = await approvalCall(body);
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify(out));
-      } catch {
-        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ ok: false, error: 'Invalid JSON' }));
-      }
+    size += c.length;
+    if (size > limit) {
+      res.writeHead(413, { Connection: 'close' });
+      res.end();
+      return;
     }
-    try {
-      const incoming = JSON.parse(body);
-      const list = Array.isArray(incoming) ? incoming : [incoming];
-      const replies = (await Promise.all(list.map((m) => handle(m, mode, req)))).filter(Boolean);
-      if (!replies.length) { res.writeHead(202); return res.end(); }
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify(Array.isArray(incoming) ? replies : replies[0]));
-    } catch {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Invalid JSON' } }));
-    }
+    chunks.push(c);
+  });
+  req.on('error', () => { if (!res.writableEnded) res.destroy(); });
+  req.on('end', () => {
+    if (res.writableEnded) return;
+    // Decode once, so a Unicode scalar split between network chunks survives.
+    let body;
+    try { body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size)); }
+    catch { return json(res, 400, { error: 'Invalid UTF-8' }); }
+    post(req, res, route, body).catch(() => {
+      if (!res.headersSent) json(res, 500, { error: 'Request could not be processed' });
+      else res.destroy();
+    });
   });
 });
 
 (async () => {
-  if (remotemem.configured()) {
+  if (allowed('memory') && remotemem.configured()) {
     try {
-      const restored = await remotemem.pull(MEMORY_FILE);
-      console.log(restored ? 'Memory restored from remote store.' : 'Remote store configured but empty; starting fresh.');
-    } catch (e) {
-      console.error('Could not restore memory from remote store, starting from local file if present: ' + e.message);
+      const restored = await remotemem.pull(require('./arms/memory').FILE);
+      console.log(restored ? 'Memory restored from remote store.' : 'No memory restored (local file exists or remote empty).');
+    } catch {
+      console.error('Remote memory restore failed. Using local storage. Mirror writes paused until restart. See docs/persistence.md.');
     }
   }
-  if (remotearms.configured()) {
+  if (allowed('selfdev') && process.env.OCTO_ARMS_TRUSTED_JS === '1' && remotearms.configured()) {
     try {
-      const n = await remotearms.pull(path.join(__dirname, 'arms'));
-      console.log(n ? 'Restored ' + n + ' self-added arm(s) from remote store.' : 'Remote arms store configured but empty; nothing to restore.');
-    } catch (e) {
-      console.error('Could not restore self-added arms from remote store, continuing with what is on disk: ' + e.message);
+      const n = await remotearms.pull(dir);
+      console.log(n ? 'Restored ' + n + ' signed arm(s).' : 'No new signed arms restored.');
+    } catch {
+      console.error('Could not restore signed arms. Continuing with local files.');
     }
   }
-  reloadArms(); // first real load of TOOLS/BY_NAME, now that any self-added arms are back on disk
+  reloadArms();
   server.listen(PORT, HOST, () => {
-    console.log('Octo-Arms ready on ' + HOST + ':' + PORT + ' with ' + TOOLS.length + ' tools');
+    console.log('Octo-Arms ready on ' + HOST + ':' + server.address().port + ' with ' + TOOLS.length + ' tools');
   });
 })();
 

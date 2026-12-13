@@ -18,7 +18,8 @@ test('setup creates .env with two different secrets and does not overwrite it', 
   const approve = env.match(/^OCTO_ARMS_APPROVE_SECRET=([0-9a-f]{48})$/m)[1];
   assert.notStrictEqual(secret, approve);
   if (process.platform !== 'win32') assert.strictEqual(fs.statSync(path.join(dir, '.env')).mode & 0o077, 0, 'only the owner may read .env');
-  assert.ok(first.stdout.includes(secret), 'the address is shown once in the terminal');
+  assert.match(first.stdout, /3333\/mcp/);
+  for (const token of [secret, approve]) assert.ok(!(first.stdout + first.stderr).includes(token));
 
   const second = run(dir);
   assert.match(second.stdout, /already exists/);
