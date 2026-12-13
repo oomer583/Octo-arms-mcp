@@ -8,7 +8,7 @@ const remote = require('../lib/remotemem');
 const { recall } = require('../lib/recall');
 const { redact } = require('../lib/redact');
 
-const TYPES = ['event', 'project', 'decision', 'idea', 'person', 'note'];
+const { TYPES, validateGraph } = require('../lib/graph');
 const FILE = process.env.OCTO_ARMS_MEMORY_FILE || path.join(process.cwd(), 'data', 'memory.json');
 
 let queue = Promise.resolve();
@@ -24,7 +24,7 @@ function read() {
     return JSON.parse(fs.readFileSync(FILE, 'utf8'));
   } catch (e) {
     if (e.code === 'ENOENT') return { counter: 0, nodes: {}, links: [] };
-    throw new Error('memory file could not be read: ' + e.message);
+    throw new Error('Memory could not be read. Check permissions and the JSON file or restore a backup.');
   }
 }
 
@@ -41,7 +41,18 @@ function writePrivate(file, contents) {
   }
 }
 
+// Allow read-only recovery from older files, but never overwrite a malformed
+// graph or allocate an ID from a counter that trails an existing node.
+function invalidGraph() {
+  throw new Error('Invalid memory graph. Check your data or restore a backup before writing.');
+}
+function writableGraph() {
+  const g = read();
+  validateGraph(g, invalidGraph);
+  return g;
+}
 function write(g) {
+  validateGraph(g, invalidGraph);
   fs.mkdirSync(path.dirname(FILE), { recursive: true, mode: 0o700 });
   const text = JSON.stringify(g, null, 1);
   try { // one backup per day
@@ -161,18 +172,22 @@ function save({ type, title, summary, tags = [], date, links = [] }) {
   tags = (Array.isArray(tags) ? tags : []).map(t => String(t).trim()).filter(Boolean).slice(0, 10);
   noSecrets(title, summary, tags.join(' '));
   return serial(() => {
-    const g = read();
+    const g = writableGraph();
     const dup = Object.values(g.nodes).find(n => fold(n.title) === fold(title) && n.type === type);
     if (dup) return 'A node with the same title already exists: ' + brief(dup) + '. Nothing was saved; use memory_update to change it.';
     const now = new Date().toISOString();
     const id = 'm' + (++g.counter);
     g.nodes[id] = { id, type, title, summary, tags, date: typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : now.slice(0, 10), created: now };
-    const added = [], skipped = [];
+    const added = [], skipped = [], seen = new Set();
     for (const l of (Array.isArray(links) ? links : [])) {
+      if (l && l.target === id) throw new Error('a node cannot link to itself');
       if (l && nodeAt(g, l.target)) {
         const relation = String(l.relation || '').trim().slice(0, 60);
         if (!relation) throw new Error('relation is required for each link');
         noSecrets(l.relation);
+        const pair = l.target + ':' + relation;
+        if (seen.has(pair)) continue;
+        seen.add(pair);
         g.links.push({ from: id, to: l.target, relation, date: now.slice(0, 10) });
         added.push(l.target);
       } else if (l) skipped.push(l.target);
@@ -185,11 +200,11 @@ function save({ type, title, summary, tags = [], date, links = [] }) {
 }
 
 function link({ from, to, relation }) {
+  noSecrets(relation);
   relation = String(relation || '').trim().slice(0, 60);
   if (!relation) throw new Error('relation is required, for example "part of", "led to", "replaced by"');
-  noSecrets(relation);
   return serial(() => {
-    const g = read();
+    const g = writableGraph();
     if (!nodeAt(g, from) || !nodeAt(g, to)) throw new Error('source or target not found');
     if (from === to) throw new Error('a node cannot link to itself');
     if (g.links.some(l => l.from === from && l.to === to && l.relation === relation)) return 'That link already exists.';
@@ -201,7 +216,7 @@ function link({ from, to, relation }) {
 
 function update({ id, title, summary, tags }) {
   return serial(() => {
-    const g = read();
+    const g = writableGraph();
     const n = nodeAt(g, id);
     if (!n) throw new Error(id + ' not found');
     if (title !== undefined) { title = String(title).trim(); if (!title || title.length > 120) throw new Error('invalid title'); }
@@ -217,7 +232,7 @@ function update({ id, title, summary, tags }) {
 
 function remove({ id }) {
   return serial(() => {
-    const g = read();
+    const g = writableGraph();
     const n = nodeAt(g, id);
     if (!n) throw new Error(id + ' not found');
     delete g.nodes[id];

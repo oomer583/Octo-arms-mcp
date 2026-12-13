@@ -1,152 +1,114 @@
-# 🐙 Octo-Arms
+# Octo-Arms
 
-[![CI](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml)
-![tests](https://img.shields.io/badge/tests-83%20passing-brightgreen)
-![license](https://img.shields.io/badge/license-MIT-blue)
-![node](https://img.shields.io/badge/node-%E2%89%A518.15-339933?logo=nodedotjs&logoColor=white)
-![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
-![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)
+**One brain. Many arms.** Give an AI assistant a memory it can cite and teach it a new tool by example. This is the v0.4 preview. The [original project and demo](#original-demo) are by Ömer.
 
-**One brain. Many arms.** 🧠🐙 A zero-dependency [MCP](https://modelcontextprotocol.io) server that gives an AI assistant a persistent memory and a set of pluggable tools, running on your own machine - and can grow new tools by itself, safely, when you ask for one in plain language.
+[Try the playground](https://octo-arms.gamerzartist.chatgpt.site/#lab) · [Watch the 2:30 preview](https://octo-arms.gamerzartist.chatgpt.site/#film) · [Read the engineering review](docs/review.md)
 
-- 🧠 **Remembers across chats.** A small knowledge graph (events, projects, decisions, ideas, people, notes, connected by named links) stored in one JSON file you own.
-- 🌱 **Grows its own arms.** Ask for a new capability in plain language; it gets written, scanned, sandbox-tested, and reviewed by you before it ever runs. No restart needed once approved.
-- 📦 **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
-- 🔒 **Safe by default.** Listens on `127.0.0.1`, requires a long secret, gates anything that changes the real world behind human approval, and refuses to store anything that looks like a password or API key.
+Tomorrow is the robotics fair. You remember the project name. Someone else picked an accessible entrance and a meeting time. Both decisions are in last week's chat.
 
-> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 83 tests (`npm test`).
+If you saved those decisions and linked them to the project, `memory_recall` can bring all three notes back in one call, even after a restart. Each result identifies the note and the link that led to it. Next, show Octo-Arms how to turn a list of parts into a checklist. It can ask about an ambiguous example and propose a reusable tool. You decide whether to install it.
 
-## 🎬 Demo video
+## See it work in under a minute
 
-[![Watch the Octo Arms demo on YouTube (2:31)](docs/demo-video.png)](https://www.youtube.com/watch?v=qg_yiBKN1Tk)
+Use a maintained Node.js release such as 24. The compatibility floor is 18.15. The server and test suite have no third-party npm dependencies.
 
-Click the image to watch on YouTube (2:31): what Octo Arms is, a real feature request going through the approval gate on the live demo server, then how to set it up yourself or deploy it to Render.
-
-<sub>Narration generated with Kokoro TTS. Music: "Familiar Roads" by [Tanner Helland](https://github.com/tannerhelland/free-music), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The chat, Discord and setup screens are real recordings; interface labels are shown in English and approval links and secrets are hidden on purpose.</sub>
-
-## 🚀 Quick start
-
-Needs Node 18.15 or newer. Nothing else to install.
-
-```bash
-git clone https://github.com/oomer583/octo-arms-mcp
-cd octo-arms-mcp
-npm run setup      # creates .env with two fresh random secrets (never overwrites an existing .env)
-node server.js
+```sh
+git clone --single-branch --branch feat/build4all-proof https://github.com/oomer583/Octo-arms-mcp.git
+cd Octo-arms-mcp
+npm run demo
 ```
 
-Or, one command for all of the above plus installing deps, running the tests, and starting it: `curl -fsSL https://raw.githubusercontent.com/oomer583/Octo-arms-mcp/main/setup.sh | bash` (see [`setup.sh`](setup.sh)).
+The demo runs a real [Model Context Protocol](https://modelcontextprotocol.io/) server over loopback HTTP, using temporary storage, a scripted client and a separate test approver. It uses synthetic data and needs no accounts, model or API keys. It checks each result and removes its temporary files.
 
-You should see `Octo-Arms ready on 127.0.0.1:3333 with 18 tools`. The setup prints your MCP endpoint once: `http://127.0.0.1:3333/mcp/<OCTO_ARMS_SECRET>` (or send `Authorization: Bearer <OCTO_ARMS_SECRET>` to `/mcp`). Treat it like a password.
+| What to watch | What the demo checks |
+| --- | --- |
+| Save and restart | The project, entrance and time survive. |
+| Teach by example | 96 possible pipelines narrow to two, then one. |
+| Deny a request | The restricted server still has 11 tools. |
+| Approve a fresh request | `tools/list` returns a twelfth tool, `arm_pack_list`. |
+| Use new input and restart | The duplicate wheel disappears from both runs. A separate approved removal retires the tool. |
 
-**Connecting an AI assistant:** use any MCP client that supports remote HTTP servers. If your client runs on another machine (a hosted chat app, say), the server has to be reachable from the internet - a tunnel such as Cloudflare Tunnel, Tailscale Funnel or ngrok. Read **Safety** below first. Then give the assistant [`docs/octo-arms-skill.md`](docs/octo-arms-skill.md) - paste the body into its custom instructions, or if you use Claude, drop the file into your skills folder as-is. Without it, the assistant won't know to use memory at the right moment, will show you code instead of proposing it as an arm, or won't know what to do when something comes back `NOT EXECUTED`. As arms get added at runtime, their own usage notes build up in [`docs/arms-skill.md`](docs/arms-skill.md) too - the skill above points to it. **Only tested against Claude so far** - if you try a different assistant, we'd like to hear how it went.
+Run `npm run session` for the terminal view recorded in the film, or `node scripts/demo.js --json` for machine-readable evidence. The [playground](https://octo-arms.gamerzartist.chatgpt.site/#lab) runs the same ranking and synthesis code on sample data in the browser. It cannot install tools or access your server.
 
-**Running it without a server of your own:**
+## Use your own assistant
 
-- **"I want it reachable from my phone too, not only when my laptop is open."** Deploy your own, fully separate instance to Render's free tier, one click - nobody else's traffic touches it, nobody else sees your memory. Render generates your two secrets automatically; it also asks for an Upstash URL and token (next bullet) in the same deploy screen.
+1. In a reviewed checkout, run `npm run setup`. It creates a private `.env` with two independent random secrets. It leaves an existing file alone. See [.env.example](.env.example) for the settings.
+2. For just the demonstrated capabilities, set `OCTO_ARMS_ARMS=memory,approval,recipes` in `.env`. Leaving it blank loads all eligible local modules, including custom code.
+3. Run `npm start`. The default address is `127.0.0.1:3333`. A clean, unrestricted checkout lists 22 built-in tools. The restricted configuration lists 11.
+4. Configure a trusted HTTP MCP client to POST to `http://127.0.0.1:3333/mcp` with `OCTO_ARMS_SECRET` as its bearer token. Store the value in the client's secret settings. Keep credentials out of URLs, prompts and recordings. Give your assistant the [usage guide](docs/octo-arms-skill.md).
+5. Keep `OCTO_ARMS_APPROVE_SECRET` separate and private. Open `http://127.0.0.1:3333/review` yourself to inspect a pending request. Enter its ID and your review secret, read the proposed action, then approve or deny it. Check the outcome with `approval_status`.
 
-  [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/oomer583/Octo-arms-mcp)
+The client supplies the language model. Octo-Arms handles storage, retrieval, symbolic program synthesis and execution. It cannot read old chats automatically. A cloud client cannot reach your laptop's loopback address. Keep the server private unless you have deliberately arranged authenticated network access and HTTPS.
 
-- **"My memory keeps resetting" (or a self-added arm disappeared).** That's the free host wiping its disk on restart, not a bug. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free account at [upstash.com](https://upstash.com), no card needed). Every memory write, and every arm approved via `feature_propose`, mirrors to Upstash in the background; on startup, Octo-Arms pulls the latest copy of both down first. Leave both blank on your own always-on machine - a real disk never needed this.
+## Teach a checklist
 
-## 🛠️ Tools
+Use `recipe_preview` with this JSON as the tool arguments.
 
-| Tool | What it does |
-|---|---|
-| `memory_search` | Find nodes by words; empty query returns the newest nodes |
-| `memory_get` | Open one node with its links (depth 1 or 2) |
-| `memory_save` | Write a node and link it to existing ones |
-| `memory_link` | Add a relation between two nodes |
-| `memory_update` | Edit title, summary or tags |
-| `memory_delete` | Delete a node and its links |
-| `host_status` | CPU, RAM, disk, uptime of the host (read-only) |
-| `diagnose_error` | Look an error up in a table of known errors, check tool versions, return redacted evidence (read-only) |
-| `diagnose_log` | Same for the end of a log file in a folder you allowed (read-only) |
-| `toolbox_status` | Tools in Octo-Arms's own tools folder and on the system (read-only) |
-| `toolbox_update` | Install or update a tool in Octo-Arms's own folder (approval needed) |
-| `toolbox_rollback` | Go back to the previous version (approval needed) |
-| `feature_list` | Names of the arms Octo-Arms already has (read-only) |
-| `feature_propose` | Propose a brand-new arm; code-scanned, staged for human review, approval needed |
-| `feature_remove` | Remove a previously self-added arm by name; refuses built-in arms outright, approval needed |
-| `webhook_send` | Send one JSON event to a configured webhook target, by name (approval needed) |
-| `webhook_targets` | Names of the webhook targets configured in `.env` (read-only) |
-
-Memory node types: `event`, `project`, `decision`, `idea`, `person`, `note`. A title is up to 120 characters and a summary up to 1500; longer notes should be split into linked nodes.
-
-`diagnose_error`/`diagnose_log` don't contain a model: they look the error up in [`knowledge/known-errors.json`](knowledge/known-errors.json), check a few allow-listed tool versions against the documented minimum, and return redacted evidence (secrets, user names, IPs, e-mails stripped) for the assistant to reason from - or say plainly that nothing matched. `diagnose_log` only reads `.log`/`.txt`/`.out`/`.err` files inside folders listed in `OCTO_ARMS_LOG_DIRS`; anything outside those folders, or a symlink pointing out of them, is refused.
-
-`toolbox_update`/`toolbox_rollback` manage programs under `<OCTO_ARMS_HOME>/tools` (default `~/.octo-arms/tools`) by full path, never touching your system installation or PATH - today, Deno. Updates download the official GitHub release (host allow-list checked on every redirect), verify the published sha256, and run the new binary to confirm its version before switching; the previous version is kept for rollback.
-
-## 🌱 Growing itself
-
-Ask whatever AI you have connected for a new tool in plain language ("I want an arm that checks the weather", or "give yourself a tool to watch videos by sending them to a transcription service I run") - not by writing the JS yourself. It calls `feature_propose`, and from there it's out of its hands:
-
-1. The tool's own description tells the AI to refuse outright, and write nothing, if the feature would run an OS/shell command or reach outside what it needs.
-2. [`lib/selfdev.js`](lib/selfdev.js) scans the code and rejects it, before anything is written, if it requires `child_process`, `vm`, `worker_threads` or `inspector`, calls `process.binding`, `eval`, or the `Function` constructor - or if it doesn't parse or doesn't export `{ tools: [...] }`.
-3. What passes is actually run once: [`lib/sandbox.js`](lib/sandbox.js) spawns it in a throwaway directory with fake, placeholder secrets, intercepts every network call and file access outside that directory (recorded, never made), and calls each tool with a generated sample input. A crash, a hang, or an unexpected network call shows up as a fact ("tried to reach evil.example.com"), not a theory you'd have to read code to notice.
-4. A plain-English static scan (`describeCode`) lists network hosts, environment variables, and files the code touches, in sentences, not JSON.
-5. What passes all of that is staged, not written to `arms/` yet - moving it there goes through the same approval gate as `toolbox_update` (see **Safety** below).
-
-**The approval decision isn't "can I read this JavaScript."** The push notification and the review link show the sandbox's findings and the static scan's findings in plain sentences - that's what you're actually deciding on. None of this is a guarantee: the sandbox isolates secrets by faking anything whose env var name looks secret-shaped (not a fixed list - a secret added later is faked automatically too), blocks `require("child_process"/"vm"/"worker_threads"/"inspector")` outright however the module name is built (not just a text match - this is enforced in the real `require()` machinery), and fakes network/file access as *this project's own code* touches it - but it is still not a real OS-level container; a determined arm that found some other way out (a native addon, a raw syscall) is not stopped by this. Read the staged file too if you can.
-
-**Approving it is the whole thing - no restart.** The moment you approve, the new arm is written to `arms/` and hot-reloaded into the already-running process, so the AI that proposed it can call it in the same conversation. It also writes down how to use it: `feature_propose` requires a `usage_note`, appended to [`docs/arms-skill.md`](docs/arms-skill.md) once approved - a growing file of "what every self-added arm is for." And it survives a restart, not just a reload: on a free-tier host whose disk gets wiped, `lib/remotearms.js` mirrors each approved arm's code to the same Upstash store memory uses (see **Quick start** above) and restores it on startup, before anything is baked into `arms/`.
-
-**Getting rid of one is the same shape.** `feature_remove` takes an arm's name, refuses outright (no approval step at all) if it's a built-in arm instead of a self-added one, and otherwise goes through the identical human-approval gate before it deletes the file and hot-reloads the tool list.
-
-**Writing an arm by hand instead:** copy [`arms/_example.js`](arms/_example.js) to `arms/yourthing.js`, edit it, restart (a hand-written file skips the pipeline above entirely - you are the review). Each tool has a `name`, a `description`, an `inputSchema` and a `handler`. Set `OCTO_ARMS_ARMS=memory,host` to load only some arms. If an arm changes something in the world, enforce the safety rules in code (a `confirm` argument, an allow-list) instead of trusting the tool description alone.
-
-## ✅ Safety
-
-Arms that change things in the real world (sending, posting, deleting) must not rely on a sentence in the tool description. Octo-Arms enforces approval in code: the model calls a gated tool (`webhook_send`, `toolbox_update`, `feature_propose`), nothing runs, and it gets a pending id. A human releases or cancels it on a separate endpoint, with a separate secret the model never holds:
-
-**This is not the same as an assistant that "asks before acting."** Many AI products already prompt for confirmation before a risky step, and that is a real, useful behavior - but it is a behavior. It lives in that product's own client code, it only works because the model follows its instructions, and it does not travel with the model to a different client, a different harness, or a modified system prompt. Octo-Arms's gate is not instructions the model is asked to follow; it is a second secret (`OCTO_ARMS_APPROVE_SECRET`) that the model is never given and the approval endpoint never accepts the model's own secret for. A gated tool's code literally does not run until that second secret shows up on a separate channel - there is no version of the model, cooperative or compromised, well-behaved or jailbroken, that can produce it. The question worth asking of any "AI asks permission" feature is "who holds the key, and can the thing being supervised forge it" - here the answer is: the human alone, and no.
-
-```
-curl -X POST http://127.0.0.1:3333/approve/<OCTO_ARMS_APPROVE_SECRET> -d '{"action":"list"}'
-curl -X POST http://127.0.0.1:3333/approve/<OCTO_ARMS_APPROVE_SECRET> -d '{"action":"approve","id":"<id>"}'
-curl -X POST http://127.0.0.1:3333/approve/<OCTO_ARMS_APPROVE_SECRET> -d '{"action":"deny","id":"<id>"}'
+```json
+{
+  "examples": [
+    {"input": "Servo\nBattery\nServo", "output": "- [ ] Servo\n- [ ] Battery"}
+  ]
+}
 ```
 
-Each approval is single use, expires after 10 minutes (`OCTO_ARMS_APPROVAL_TTL_MIN`), and runs exactly the arguments that were proposed. If `OCTO_ARMS_APPROVE_SECRET` is missing, or equal to `OCTO_ARMS_SECRET`, gated tools refuse to run. To gate your own arm, call `gate.propose(name, args, run)` from `lib/gate.js`.
+Two rules fit. Should a space change whether two parts count as duplicates? The returned `question` offers a list that distinguishes the rules. Pick the result with one motor. Call `recipe_propose` with both examples and a name.
 
-**Approving from your phone.** Typing `curl` every time is fine from a terminal, not from a phone. The moment anything is proposed, Octo-Arms pushes through whichever of these you've configured - any combination:
-
-- `OCTO_ARMS_DISCORD_WEBHOOK_URL` and/or `OCTO_ARMS_TELEGRAM_BOT_TOKEN` + `OCTO_ARMS_TELEGRAM_CHAT_ID` - straight to Discord/Telegram's own API, no middleman, no second process to host anywhere.
-- `OCTO_ARMS_WEBHOOK_URL` (+ optional token) - the original generic channel: one JSON POST, for an n8n workflow or any relay you already have.
-
-**Multiple webhook targets.** `webhook_send` isn't limited to the one destination above. Add `OCTO_ARMS_WEBHOOK_URL_<NAME>` (+ optional `OCTO_ARMS_WEBHOOK_TOKEN_<NAME>`) for as many named targets as you want - one per automation (your Telegram bot's n8n trigger, a second MCP-capable service, anything that takes a webhook). The model picks a target by name (`webhook_targets` lists what's configured) and never supplies a URL itself; with only one target configured, naming it is optional. Each call still goes through the same approval gate as everything else - adding targets never bypasses it.
-
-If `OCTO_ARMS_PUBLIC_URL` is also set, that push carries three ready-made links (`/approve/<secret>/<id>` to review read-only, `/<id>/yes` to approve, `/<id>/no` to deny) - still gated by `OCTO_ARMS_APPROVE_SECRET`, which the model never holds. One real caveat: if whatever carries the notification pre-fetches links for a thumbnail, that could resolve `yes`/`no` before you read it - this happened for real with Discord, which is why `approve`/`deny` links are sent wrapped in `<...>` there, and why Telegram's message disables link previews outright. The read-only review link is left bare in both.
-
-**Other defaults worth knowing:**
-
-- Anyone who has your URL (or token) can read and write your memory. Treat `OCTO_ARMS_SECRET` like a password, and rotate it if it leaks (it also appears in tunnel/proxy logs when used in the URL path - prefer the Bearer header where your client allows it).
-- Keep the default `OCTO_ARMS_HOST=127.0.0.1`. Expose it only through a tunnel you control.
-- `data/` (your memory file) is in `.gitignore` - keep it that way, never commit it. The built-in secret filter is a safety net, not a guarantee; don't ask the assistant to store credentials.
-- No arm in this repo runs shell commands built from tool arguments. Keep it that way in arms you write.
-
-## 👀 Try the live demo
-
-`/mcp/demo` is a fixed, public MCP connection - no secret, nothing special to access it, for situations where a link *can't* require special permission (a hackathon's "try it out" field, a reviewer who won't set up a header). Paste this straight into Claude's (or any MCP client's) connector settings:
-
-```
-https://octo-arms-mcp.onrender.com/mcp/demo
+```json
+{
+  "name": "pack_list",
+  "examples": [
+    {"input": "Servo\nBattery\nServo", "output": "- [ ] Servo\n- [ ] Battery"},
+    {"input": "  Motor \nMotor\nwire", "output": "- [ ] Motor\n- [ ] wire"}
+  ]
+}
 ```
 
-It's scoped server-side to exactly `feature_propose`, `feature_list` and `approval_status` - nothing else (memory, webhook, toolbox) is reachable from it. A visit, or a call, runs the identical pipeline described in **Growing itself** above - nothing submitted there ever actually executes, it only ever reaches "waiting for human approval." Rate-limited per IP (`OCTO_ARMS_DEMO_RATE_LIMIT`, default 5 per 15 minutes) so it can't be used to spam the real approval webhook.
+The proposal is pending. Review the exact steps `trim → unique → checklist`. After approval, refresh `tools/list`, then call `arm_pack_list` with `{"text":"  Wheel \nCable\nWheel"}`. The result is a checklist with one Wheel and one Cable. Use `recipe_remove` with `{"name":"pack_list"}` to request removal.
 
-**We recommend installing Octo-Arms on your own computer or server rather than relying on this.** What's above is a demo, put up for this hackathon so a judge can try something real without setting anything up - it is not how Octo-Arms is meant to run day to day. Being honest about what a shared, free-tier demo costs you that your own install wouldn't:
+Recipes can trim and drop blank lines, change case, remove duplicates, sort and format lines, in that order. The solver accepts one to four examples. It refuses to install ambiguous, unmatched or identity rules. Only the name, version and steps persist. Use synthetic examples because the reviewer sees the first example. Each server supports up to 32 installed recipes. See [how to reproduce the evaluation](docs/review.md#two-experiments).
 
-- **The first request after a while can be slow.** The free host spins the container down after inactivity; waking it back up can take something like 30-60 seconds before it answers at all. Your own machine or a paid host never sleeps, so this delay doesn't exist there.
-- **It's shared with everyone else trying the demo right now**, not just you - including the rate limit (5 proposals per 15 minutes, per address) and the approval queue. Your own install is yours alone.
-- **Only `feature_propose`, `feature_list` and `approval_status` are reachable** here, by design (see **Safety** above) - memory, the webhook arm, and everything else in the **Tools** table only exist on a real connection with your own secret.
-- **Memory and self-added arms go through Upstash's free-tier Redis over the network** instead of a local file, so every read/write on the demo has extra round-trip latency a real disk doesn't have - and depends on a third party's free tier staying up.
-- None of this is a bug in the code above; it's what a free, shared, public demo environment costs. Run it yourself and all of it goes away.
+## Tool map and permissions
 
-## 🧪 Tests, credits, license
+| Module | Tools | Boundary |
+| --- | --- | --- |
+| `memory` | `memory_search`, `memory_recall`, `memory_get`, `memory_save`, `memory_link`, `memory_update`, `memory_delete` | Authenticated clients can read and change notes immediately. Ask before saving or deleting. |
+| `recipes` | `recipe_preview`, `recipe_propose`, `recipe_remove` | Preview is read-only. Installation and removal require approval. |
+| `approval` | `approval_status` | Reports a request's state. A receipt cannot authorize it. |
+| `host`, `diagnose` | `host_status`, `diagnose_error`, `diagnose_log` | Read-only. Restrict log directories and treat output as sensitive. |
+| `webhook` | `webhook_targets`, `webhook_send` | Choose a configured destination by name. Sending requires approval. |
+| `toolbox` | `toolbox_status`, `toolbox_update`, `toolbox_rollback` | Changes to the local tool installation require approval. |
+| `selfdev` | `feature_list`, `feature_propose`, `feature_remove` | Changes require review. Installing JavaScript also requires trusted mode. |
 
-```bash
+## Approval gate
+
+A gated tool returns `NOT EXECUTED` and an ID. The request expires after ten minutes by default. A GET can open a form. A decision needs an authenticated review flow and an explicit POST. A restart discards pending requests. Do not retry an uncertain action without checking its outcome first.
+
+Optional Discord, Telegram or default webhook notifications send the tool name, ID and, when configured, a credential-free review link. They can leave your machine as soon as a request is made. An approved `webhook_send` separately sends the reviewed payload. Set `OCTO_ARMS_PUBLIC_URL` to the exact HTTPS origin for remote browser review. Review the server address before entering a secret.
+
+## Moving from v0.3
+
+- Back up private data and inspect existing `arms/*.js` files before starting. Local modules still load with server privileges. New JavaScript proposals are disabled by default. The earlier pre-approval execution step has been removed. [Trusted JavaScript and rollback](docs/proposals.md) explains the opt-in and its risks.
+- The shared `/mcp/demo` route and one-click decision links have been retired. Use the disposable demo or playground. Use bearer authentication for the private server. A legacy secret-in-path route remains for compatibility and can leak into access logs.
+- Use one process per graph on persistent storage. Memory lives in `data/memory.json` and recipes in `data/recipes/`. Secret detection and redaction are best effort. Your assistant can receive sensitive excerpts. Keep secrets out of memory and protect backups.
+- Optional Redis storage sends readable graph data off the machine. Only signed, explicitly enabled JavaScript records can restore remotely. Unsigned legacy records are ignored. Recipes stay local. Read [persistence and recovery](docs/persistence.md) before changing hosts.
+
+## Verify the claims
+
+```sh
 npm test
+npm run benchmark
+npm run benchmark:recipes
 ```
 
-Built with help from Claude (Anthropic) for code review, hardening and documentation. Zero third-party libraries or services are used at runtime. MIT, see [LICENSE](LICENSE).
+On [16 hand-labeled questions](docs/recall.md), linked recall put the target note in the first three results 15 times. Plain search did so 10 times. Search won on a prefix query. The recipe experiment checks a known finite language. Neither experiment estimates performance on real users. See the [review, limitations and handoff](docs/review.md) and [candidate BUILD 4 ALL copy](docs/build4all.md).
+
+## Original demo
+
+[![Watch Ömer's original 2:31 demo on YouTube](docs/demo-video.png)](https://www.youtube.com/watch?v=qg_yiBKN1Tk)
+
+Ömer's original video shows the earlier live proposal flow. The preview changes that flow. The original recording uses Kokoro narration and “Familiar Roads” by [Tanner Helland](https://github.com/tannerhelland/free-music), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+## Credits
+
+Ömer (oomer583) created Octo-Arms and its original demo with acknowledged help from Claude Code. GamerzArtist set the brief for this preview and gave demo feedback. OpenAI Codex implemented the proposed code, tests, documentation, playground and candidate film, including the original score. See [production credits](docs/build4all.md#credits-and-existing-work) and the [MIT license](LICENSE).

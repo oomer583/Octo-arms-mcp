@@ -95,3 +95,12 @@ test('two pending installs cannot replace each other and changed records require
   assert.equal(loadTools()[0].handler({ text:'Z\nA' }), 'A\nZ');
   fs.unlinkSync(file);
 });
+
+test('a fixed demonstration and a disambiguation probe identify every in-language rule', () => {
+  const { benchmark } = require('../scripts/benchmark-recipes');
+  const result = benchmark();
+  assert.deepEqual(result.failures, []);
+  assert.equal(result.rules, 96);
+  assert.deepEqual(result.byExamples, [0, 96, 0, 0]);
+  assert.equal(result.passed, 288);
+});

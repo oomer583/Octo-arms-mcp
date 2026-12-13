@@ -185,3 +185,26 @@ test('fixture benchmark uses temporary data and exposes its misses', () => {
   assert.ok(metrics.every(x => x.correctEmpty === 2));
   assert.deepEqual(observations.find(x => x.query === 'tran').recall, []);
 });
+
+test('a stale counter cannot silently overwrite a note or the last backup', async () => {
+  fs.writeFileSync(FILE, JSON.stringify({ counter: 0, nodes: {}, links: [] }));
+  const note = { type: 'note', title: 'First', summary: 'Keep this' };
+  await run('memory_save', note);
+  const stale = JSON.parse(fs.readFileSync(FILE));
+  stale.counter = 0;
+  fs.writeFileSync(FILE, JSON.stringify(stale));
+  const before = fs.readFileSync(FILE + '.bak');
+  await assert.rejects(run('memory_save', { ...note, title: 'Second' }), /Invalid memory graph/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(FILE)), stale);
+  assert.deepEqual(fs.readFileSync(FILE + '.bak'), before);
+});
+
+test('inline links cannot target the new node or repeat the same edge', async () => {
+  fs.writeFileSync(FILE, JSON.stringify({ counter: 0, nodes: {}, links: [] }));
+  const note = { type: 'note', title: 'First', summary: 'Remember this' };
+  const edge = { target: 'm1', relation: 'for' };
+  await assert.rejects(run('memory_save', { ...note, links: [edge] }), /itself/);
+  await run('memory_save', note);
+  await run('memory_save', { ...note, title: 'Second', links: [edge, edge, { ...edge, relation: 'after' }] });
+  assert.deepEqual(JSON.parse(fs.readFileSync(FILE)).links.map(l => l.relation), ['for', 'after']);
+});
