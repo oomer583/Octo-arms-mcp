@@ -20,9 +20,9 @@
 
 [![Watch the Octo Arms demo on YouTube (2:53)](docs/demo-video.png)](https://www.youtube.com/watch?v=EKNLJ91MilE)
 
-Click the image to watch on YouTube (2:31): what Octo Arms is, a real feature request going through the approval gate on the live demo server, then how to set it up yourself or deploy it to Render.
+Click the image to watch on YouTube (2:53). The opening is an original animation; the middle is a recorded terminal session in which a scripted test client talks to the server over MCP (the approval step there is scripted for the demo); the final part (propose, review, approve) uses real output captured from the server. Secrets and approval links are hidden on purpose.
 
-<sub>Narration generated with Kokoro TTS. Music: "Familiar Roads" by [Tanner Helland](https://github.com/tannerhelland/free-music), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The chat, Discord and setup screens are real recordings; interface labels are shown in English and approval links and secrets are hidden on purpose.</sub>
+<sub>Film made with OpenAI Codex, directed by GamerzArtist. Narration: Kokoro TTS (voice af_heart, by hexgrad). Music: an original composition synthesized in Python. Final section and editing: Claude (Anthropic).</sub>
 
 ## 🚀 Quick start
 
