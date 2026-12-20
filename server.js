@@ -211,7 +211,7 @@ async function approvalGet(res, parts) {
 // Why this exists: some submission processes (hackathon judging, for one) explicitly
 // forbid a "try it out" link that needs a secret or special permission to open - but a
 // judge still has to be able to see this thing actually work, not just watch a video.
-// This gives them exactly one real capability, with no secret at all: proposing a new
+// This gives them one real capability (plus two read-only lookups), with no secret at all: proposing a new
 // arm. It runs through the IDENTICAL pipeline a connected AI would trigger (stage,
 // static scan, sandbox, approval gate) - nothing submitted here ever actually executes
 // on the real server, it only ever gets as far as "waiting for human approval", same as
@@ -225,10 +225,11 @@ const DEMO_EXPLAINER = [
   '',
   '  ' + (process.env.OCTO_ARMS_PUBLIC_URL ? process.env.OCTO_ARMS_PUBLIC_URL.replace(/\/+$/, '') + '/mcp/demo' : '<this URL>'),
   '',
-  'It exposes exactly one real capability: feature_propose, scoped the same way everywhere',
-  'else in this project - every proposal runs through a static code scan, an isolated',
-  'sandbox execution, and a human approval gate before it could ever run. Nothing submitted',
-  'here ever actually executes; it only ever reaches "waiting for approval".',
+  'It exposes three tools: feature_propose (the only one that does real work), and',
+  'feature_list and approval_status (both read-only). feature_propose is scoped the same way',
+  'everywhere else in this project - every proposal runs through a static code scan, an',
+  'isolated sandbox execution, and a human approval gate before it could ever run. Nothing',
+  'submitted here ever actually executes; it only ever reaches "waiting for approval".',
   '',
   'Full project: https://github.com/oomer583/Octo-arms-mcp',
 ].join('\n') + '\n';
