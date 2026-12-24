@@ -5,7 +5,7 @@ const gate = require('../lib/gate');
 const tools = [
   {
     name: 'approval_status',
-    description: 'Check a pending action by id: pending, done, failed, denied, expired or unknown. Read only. Approving is done by the human on a separate channel; you cannot do it.',
+    description: 'Read an action receipt by id. Pending is waiting for a human; running is approved but unfinished. Check again for either state. Done, failed, denied and expired are final. Receipts include a review deadline and timestamps. Unknown means no receipt, not success. Read only; only the human can approve.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
     handler: async ({ id }) => JSON.stringify(gate.status(id)),
   },
