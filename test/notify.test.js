@@ -90,3 +90,22 @@ test('a very long note is truncated, not silently dropped, for both channels', a
   assert.ok(telegramCall.body.text.length <= 3900 + 20);
   assert.match(telegramCall.body.text, /truncated/);
 });
+
+// Confirm-mode notices must not describe a read-only link as an immediate decision.
+test('confirm-mode notifications describe review links, with no decision on opening', async () => {
+  const vars = { OCTO_ARMS_APPROVAL_LINK_MODE: 'confirm', OCTO_ARMS_PUBLIC_URL: 'https://example.test',
+    OCTO_ARMS_APPROVE_SECRET: 'a'.repeat(32), OCTO_ARMS_DISCORD_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/2',
+    OCTO_ARMS_TELEGRAM_BOT_TOKEN: 'T', OCTO_ARMS_TELEGRAM_CHAT_ID: '1', OCTO_ARMS_WEBHOOK_URL: 'https://example.test/relay' };
+  const previous = Object.fromEntries(Object.keys(vars).map(k=>[k,process.env[k]]));
+  Object.assign(process.env, vars);
+  try {
+    await notify.approvalNeeded('deadbeef', 'recipe_propose', 'summary', {});
+    assert.equal(calls.length, 3);
+    const discord=calls.find(x=>x.url.includes('discord.com')).body.content;
+    const telegram=calls.find(x=>x.url.includes('telegram.org')).body.text;
+    const generic=calls.find(x=>x.url.endsWith('/relay')).body.payload;
+    for (const body of [discord, telegram]) { assert.match(body,/Review to approve:/); assert.match(body,/Review to deny:/); assert.match(body,/Opening a link only opens review/); }
+    assert.match(generic.note,/Opening a link only opens review/);
+    assert.match(generic.approve_url,/\/deadbeef\/yes$/);
+  } finally { for (const [key,value] of Object.entries(previous)) { if (value===undefined) delete process.env[key]; else process.env[key]=value; } }
+});

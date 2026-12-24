@@ -7,6 +7,8 @@ const path = require('path');
 const crypto = require('crypto');
 const gate = require('./lib/gate');
 const notify = require('./lib/notify');
+const approvalHttp = require('./lib/approval-http');
+const { renderApprovalReview } = require('./lib/approval-view');
 const remotemem = require('./lib/remotemem');
 const remotearms = require('./lib/remotearms');
 const remoterecipes = require('./lib/remoterecipes');
@@ -31,6 +33,11 @@ const PORT = Number(process.env.OCTO_ARMS_PORT) || 3333;
 const HOST = process.env.OCTO_ARMS_HOST || '127.0.0.1';
 const MAX_BODY = 1024 * 1024; // 1 MB
 const MAX_BATCH = 32; // Bound dispatch work independently of payload bytes.
+const APPROVAL_LINK_MODE = process.env.OCTO_ARMS_APPROVAL_LINK_MODE || 'legacy';
+if (!['legacy', 'confirm'].includes(APPROVAL_LINK_MODE)) {
+  console.error('OCTO_ARMS_APPROVAL_LINK_MODE must be legacy or confirm.');
+  process.exit(1);
+}
 
 // ---------- load arms ----------
 function loadArms() {
@@ -169,7 +176,14 @@ function approvalParts(req) {
   const url = req.url.split('?')[0].replace(/\/+$/, '');
   if (!gate.enabled() || !url.startsWith('/approve/')) return null;
   const rest = url.slice('/approve/'.length).split('/').filter(Boolean); // [secret, id?, decision?]
-  if (!rest.length || !same(rest[0], process.env.OCTO_ARMS_APPROVE_SECRET)) return null;
+  if (!rest.length) return null;
+  const secret = process.env.OCTO_ARMS_APPROVE_SECRET;
+  // Preserve old raw links, while allowing the review form to safely encode
+  // its authenticated path segment as a URL component.
+  if (!same(rest[0], secret)) {
+    try { if (!same(decodeURIComponent(rest[0]), secret)) return null; }
+    catch { return null; }
+  }
   return rest.slice(1); // [] or [id] or [id, decision]
 }
 
@@ -201,8 +215,49 @@ function decisionPage(ok, out, decision) {
     '<p style="color:#666;font-size:13px">You can close this page.</p></body></html>';
 }
 
-// GET side of the same channel: a human tapping a push-notification link, not a script.
-async function approvalGet(res, parts) {
+// Only authenticated human review pages get the form token and full details.
+function approvalReview(res, id, { decisionHint, error, status = 200 } = {}) {
+  const detail = gate.detail(id);
+  const receipt = { ...gate.status(id), id, tool: detail.tool };
+  const known = receipt.state !== 'unknown';
+  const html = renderApprovalReview({
+    receipt,
+    note: known ? notify.buildNote(detail.tool, detail.args) : '',
+    args: known ? detail.args : undefined,
+    formAction: '/approve/' + encodeURIComponent(process.env.OCTO_ARMS_APPROVE_SECRET) + '/' + encodeURIComponent(id),
+    nonce: approvalHttp.confirmationToken(id, receipt, process.env.OCTO_ARMS_APPROVE_SECRET),
+    decisionHint,
+    error,
+  });
+  res.writeHead(status === 200 && !known ? 404 : status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  });
+  return res.end(html);
+}
+
+async function approvalForm(req, res, parts, body) {
+  const [id] = parts;
+  if (parts.length !== 1) { res.writeHead(404); return res.end(); }
+  if (!approvalHttp.sameOriginReview(req, process.env.OCTO_ARMS_PUBLIC_URL, true)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Review must be submitted from the approval page.');
+  }
+  const receipt = gate.status(id);
+  if (receipt.state !== 'pending') {
+    return approvalReview(res, id, { error: 'This action is no longer waiting for review.', status: 409 });
+  }
+  const form = approvalHttp.parseConfirmation(body);
+  if (!form || !approvalHttp.validConfirmationToken(form.nonce, id, receipt, process.env.OCTO_ARMS_APPROVE_SECRET)) {
+    return approvalReview(res, id, { error: 'Review confirmation was invalid. Read the details and submit again.', status: 400 });
+  }
+  const out = await gate.decide(id, form.decision === 'yes');
+  return approvalReview(res, id, { error: out.ok ? undefined : out.error, status: out.ok ? 200 : 409 });
+}
+
+// In confirm mode visiting a notification link only opens review. The legacy
+// one-tap behavior remains opt-in/default for existing users.
+async function approvalGet(req, res, parts) {
   if (parts.length === 0) {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     const items = gate.list();
@@ -212,13 +267,17 @@ async function approvalGet(res, parts) {
   }
   const [id, decision] = parts;
   if (parts.length === 1) {
+    if (approvalHttp.wantsHtml(req)) return approvalReview(res, id);
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     const d = gate.detail(id);
     if (d.state === 'unknown') return res.end('Unknown id.');
     const note = notify.buildNote(d.tool, d.args);
     return res.end(note + '\n\nState: ' + d.state + '\nExpires: ' + d.expires + '\n\nRaw: ' + JSON.stringify(d.args));
   }
-  if (decision !== 'yes' && decision !== 'no') { res.writeHead(400); return res.end('decision must be yes or no'); }
+  if (parts.length !== 2 || (decision !== 'yes' && decision !== 'no')) {
+    res.writeHead(400); return res.end('decision must be yes or no');
+  }
+  if (APPROVAL_LINK_MODE === 'confirm') return approvalReview(res, id, { decisionHint: decision });
   const out = await gate.decide(id, decision === 'yes');
   res.writeHead(out.ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
   return res.end(decisionPage(out.ok, out, decision));
@@ -281,7 +340,7 @@ const server = http.createServer((req, res) => {
   const isApproval = approvalParts_ !== null;
   const mode = authorized(req); // 'full' | 'demo' | false
   if (!isApproval && !mode) { res.writeHead(404); return res.end(); }
-  if (isApproval && req.method === 'GET') return approvalGet(res, approvalParts_);
+  if (isApproval && req.method === 'GET') return approvalGet(req, res, approvalParts_);
   // /mcp/demo answers a plain GET too (a browser visiting the same URL a judge pasted into
   // an MCP client), instead of only a 405 - one single URL works either way.
   if (mode === 'demo' && req.method === 'GET') {
@@ -307,6 +366,22 @@ const server = http.createServer((req, res) => {
       return res.end(JSON.stringify(isApproval ? { ok: false, error: 'Invalid UTF-8' } : rpcError(null, -32700, 'Invalid UTF-8')));
     }
     if (isApproval) {
+      if (approvalParts_.length) {
+        const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+        if (contentType !== 'application/x-www-form-urlencoded') {
+          res.writeHead(415, { 'Content-Type': 'text/plain; charset=utf-8' });
+          return res.end('Use the confirmation form or the base JSON approval endpoint.');
+        }
+        try { return await approvalForm(req, res, approvalParts_, body); }
+        catch {
+          res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+          return res.end('Could not render approval receipt. Check approval_status before retrying.');
+        }
+      }
+      if (!approvalHttp.sameOriginReview(req, process.env.OCTO_ARMS_PUBLIC_URL)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('Approval requests must be same-origin.');
+      }
       try {
         const out = await approvalCall(body);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });

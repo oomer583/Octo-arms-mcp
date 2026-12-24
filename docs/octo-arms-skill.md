@@ -32,7 +32,7 @@ Some tools (`webhook_send`, `toolbox_update`, `feature_propose`, and anything el
 
 - Tell the user plainly that it's waiting for approval, and give them the id if they need to look it up themselves.
 - Do not retry the call hoping it goes through - it won't, and repeating it only creates more pending duplicates.
-- Do not ask the user to read code out loud to you or approve it "on your behalf" - the whole point is that the decision happens on a channel you cannot reach or influence.
+- Do not ask the user to read code out loud to you or approve it "on your behalf" - the whole point is that the decision happens on a channel you cannot reach or influence. If the owner enables confirm mode, merely opening a notification link reviews the action; the person must submit an explicit decision.
 - If asked whether it went through, call `approval_status` with the id rather than guessing. `pending` is waiting for a human; `running` is approved but unfinished. Report `done` only after it settles, explain denied/failed/expired as final, and treat `unknown` as no available receipt, not success.
 
 ## Learning a recipe

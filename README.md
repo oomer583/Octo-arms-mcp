@@ -1,7 +1,7 @@
 # 🐙 Octo-Arms
 
 [![CI](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml)
-![tests](https://img.shields.io/badge/tests-130%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-139%20passing-brightgreen)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 ![node](https://img.shields.io/badge/node-%E2%89%A518.15-339933?logo=nodedotjs&logoColor=white)
 ![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
@@ -14,7 +14,7 @@
 - 📦 **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
 - 🔒 **Safe by default.** Listens on `127.0.0.1`, requires a long secret, gates anything that changes the real world behind human approval, and refuses to store anything that looks like a password or API key.
 
-> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 130 tests (`npm test`).
+> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 139 tests (`npm test`).
 
 ## 🎬 Demo video
 
@@ -26,9 +26,9 @@ Click the image to watch on YouTube (2:53). The opening is an original animation
 
 ## Verify the workflow locally
 
-Run `node scripts/genhacks-proof.js` for a no-network, credential-free walkthrough: retrieve linked evidence, preserve distinct Assamese titles, diagnose contradictory examples, deny an installation, then approve a **fresh** proposal and execute it on new input. The assertions call the actual handlers; no hosted service or model is required. See [the walkthrough and its limits](docs/genhacks-proof.md).
+Run `npm run judge-lab` to open a real local human-review workflow: recall linked evidence, clarify conflicting examples, explicitly deny one request, approve a **fresh** request, run the new tool on unseen input, and restart to verify persistence. It uses synthetic data and the actual MCP HTTP server, no hosted service or model required. `npm run proof` runs the same flow non-interactively via synthetic form submissions. See [the judge lab](docs/judge-lab.md) and [its scoped before/after evaluation](docs/genhacks-evaluation.md). The smaller socket-free [handler walkthrough](docs/genhacks-proof.md) remains available.
 
-This proposed quality pass builds on Ömer’s existing graph memory, recipes, approval gate, and sandbox. The new improvements are narrower: consistent multilingual search, conflict diagnosis for recipes, timestamped approval receipts, accurate recent-log evidence, and bounded UTF-8-safe HTTP requests. AI-assisted contributions are credited separately below.
+This proposed quality pass builds on Ömer’s existing graph memory, recipes, approval gate, and sandbox. The new improvements are narrower: consistent multilingual search, conflict diagnosis for recipes, timestamped approval receipts, accurate recent-log evidence, bounded UTF-8-safe HTTP requests, and an optional explicit human confirmation flow. AI-assisted contributions are credited separately below.
 
 ## 🚀 Quick start
 
@@ -128,7 +128,7 @@ Each approval is single use, expires after 10 minutes (`OCTO_ARMS_APPROVAL_TTL_M
 
 **Multiple webhook targets.** `webhook_send` isn't limited to the one destination above. Add `OCTO_ARMS_WEBHOOK_URL_<NAME>` (+ optional `OCTO_ARMS_WEBHOOK_TOKEN_<NAME>`) for as many named targets as you want - one per automation (your Telegram bot's n8n trigger, a second MCP-capable service, anything that takes a webhook). The model picks a target by name (`webhook_targets` lists what's configured) and never supplies a URL itself; with only one target configured, naming it is optional. Each call still goes through the same approval gate as everything else - adding targets never bypasses it.
 
-If `OCTO_ARMS_PUBLIC_URL` is also set, that push carries three ready-made links (`/approve/<secret>/<id>` to review read-only, `/<id>/yes` to approve, `/<id>/no` to deny) - still gated by `OCTO_ARMS_APPROVE_SECRET`, which the model never holds. One real caveat: if whatever carries the notification pre-fetches links for a thumbnail, that could resolve `yes`/`no` before you read it - this happened for real with Discord, which is why `approve`/`deny` links are sent wrapped in `<...>` there, and why Telegram's message disables link previews outright. The read-only review link is left bare in both.
+If `OCTO_ARMS_PUBLIC_URL` is also set, that push carries three ready-made links (`/approve/<secret>/<id>` to review read-only, `/<id>/yes` to approve, `/<id>/no` to deny) - still gated by `OCTO_ARMS_APPROVE_SECRET`, which the model never holds. **Recommended for new installations: `OCTO_ARMS_APPROVAL_LINK_MODE=confirm`.** In this opt-in mode every notification link is a read-only preview. A browser opens an authenticated review sheet showing the request, exact data, review deadline and decision buttons; a separate form submission with a request-bound token is required to settle it. The existing authenticated JSON approval API still works. The default `legacy` mode retains the original one-tap `/yes` and `/no` behavior for compatibility, including its link-prefetch risk; Discord and Telegram links retain preview suppression. Set `OCTO_ARMS_PUBLIC_URL` to the real HTTPS origin behind a reverse proxy. Treat the review URL as a bearer credential (it can appear in browser history and proxy logs); do not share it. No software change replaces human judgment or a real OS isolation boundary.
 
 **Other defaults worth knowing:**
 
