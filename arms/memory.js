@@ -5,19 +5,13 @@ const fs = require('fs');
 const path = require('path');
 const remote = require('../lib/remotemem');
 
-const { recall } = require('../lib/recall');
+const { recall, fold } = require('../lib/recall');
 const { redact } = require('../lib/redact');
 
 const TYPES = ['event', 'project', 'decision', 'idea', 'person', 'note'];
 const FILE = process.env.OCTO_ARMS_MEMORY_FILE || path.join(process.cwd(), 'data', 'memory.json');
 
 let queue = Promise.resolve();
-
-// Lowercase and strip accents so "Café" matches "cafe", "İş" matches "is".
-function fold(s) {
-  return String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
-    .replace(/ı/g, 'i').replace(/ə/g, 'e').replace(/ß/g, 'ss');
-}
 
 function read() {
   try {
@@ -75,19 +69,37 @@ function linksOf(g, id) {
   });
 }
 
+const searchWords = s => s.match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) || [];
+const singleLetter = s => /^\p{Script=Latin}$/u.test(s);
+
+function containsTerm(text, term) {
+  // Single characters are useful in scripts without word spaces. Elsewhere,
+  // a letter or digit should be its own token, not match an arbitrary word.
+  const unspaced = /^[\p{Script=Han}\p{Script=Thai}\p{Script=Hiragana}\p{Script=Katakana}]$/u.test(term);
+  if ([...term].length === 1 && !unspaced) return searchWords(text).includes(term);
+  return text.includes(term);
+}
+
 function search({ query = '', type, limit = 8 }) {
   const g = read();
   limit = Math.min(Math.max(Number(limit) || 8, 1), 25);
   let list = Object.values(g.nodes);
   if (type) list = list.filter(n => n.type === type);
-  const words = fold(query).split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 1);
+  const normalized = fold(query).trim();
+  const tokens = searchWords(normalized);
+  // Preserve the old multi-term behavior for incidental Latin letters (e.g.
+  // "a zephyrxyz"), but allow explicit one-letter labels and unspaced scripts.
+  const words = tokens.length > 1 && tokens.some(w => !singleLetter(w))
+    ? tokens.filter(w => !singleLetter(w)) : tokens;
   if (words.length) {
     list = list.map(n => {
       const t = fold(n.title), tg = fold((n.tags || []).join(' ')), s = fold(n.summary);
       let score = 0;
-      for (const w of words) score += (t.includes(w) ? 3 : 0) + (tg.includes(w) ? 2 : 0) + (s.includes(w) ? 1 : 0);
+      for (const w of words) score += (containsTerm(t, w) ? 3 : 0) + (containsTerm(tg, w) ? 2 : 0) + (containsTerm(s, w) ? 1 : 0);
       return { n, score };
     }).filter(x => x.score > 0).sort((a, b) => b.score - a.score || b.n.date.localeCompare(a.n.date)).map(x => x.n);
+  } else if (normalized) {
+    list = []; // A non-blank query with no searchable words is not a recents request.
   } else {
     list.sort((a, b) => b.date.localeCompare(a.date) || b.created.localeCompare(a.created));
   }

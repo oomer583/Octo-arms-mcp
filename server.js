@@ -30,6 +30,7 @@ if (SECRET.length < 32) {
 const PORT = Number(process.env.OCTO_ARMS_PORT) || 3333;
 const HOST = process.env.OCTO_ARMS_HOST || '127.0.0.1';
 const MAX_BODY = 1024 * 1024; // 1 MB
+const MAX_BATCH = 32; // Bound dispatch work independently of payload bytes.
 
 // ---------- load arms ----------
 function loadArms() {
@@ -89,8 +90,21 @@ const asContent = (r) => (Array.isArray(r) ? r : [{ type: 'text', text: String(r
 // a secret - there is nothing to protect here beyond what /demo already exposes to anyone.
 const DEMO_MCP_ALLOWED = new Set(['feature_propose', 'feature_list', 'approval_status']);
 
+const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
+const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
 async function handle(msg, mode, req) {
-  if (!msg || msg.id === undefined) return null; // notifications get no reply
+  // Validate the envelope before deciding a request is a notification. Only a valid
+  // notification may be silent; malformed requests must never dispatch an arm.
+  if (!record(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string' ||
+      !msg.method || (msg.id !== undefined && msg.id !== null &&
+      typeof msg.id !== 'string' && !(typeof msg.id === 'number' && Number.isFinite(msg.id)))) {
+    return rpcError(null, -32600, 'Invalid Request');
+  }
+  if (msg.id === undefined) return null; // valid notifications get no reply
+  if (msg.params !== undefined && !record(msg.params)) {
+    return rpcError(msg.id, -32602, 'Invalid params: expected an object');
+  }
   const ok = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
   const demo = mode === 'demo';
   const tools = demo ? TOOLS.filter((t) => DEMO_MCP_ALLOWED.has(t.name)) : TOOLS;
@@ -107,6 +121,9 @@ async function handle(msg, mode, req) {
       return ok({ tools: tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
     case 'tools/call': {
       const p = msg.params || {};
+      if (typeof p.name !== 'string' || !p.name || (p.arguments !== undefined && !record(p.arguments))) {
+        return rpcError(msg.id, -32602, 'Invalid tool name or arguments');
+      }
       if (demo && !DEMO_MCP_ALLOWED.has(p.name)) {
         return ok({ content: asContent('Error: ' + p.name + ' is not available over the public demo connection - only ' + [...DEMO_MCP_ALLOWED].join(', ') + ' are. See README for your own OCTO_ARMS_SECRET.'), isError: true });
       }
@@ -248,6 +265,12 @@ function demoRateLimited(req) {
 }
 
 const server = http.createServer((req, res) => {
+  // Responses can contain private memories, approval details, or URL credentials.
+  // Keep them out of caches and prevent a browser from forwarding the URL as a referrer.
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
   // Unauthenticated on purpose: a host's own liveness/readiness probe needs to reach this
   // before it has any secret. Leaks nothing.
   if (req.method === 'GET' && req.url.split('?')[0].replace(/\/+$/, '') === '/health') {
@@ -266,15 +289,23 @@ const server = http.createServer((req, res) => {
     return res.end(DEMO_EXPLAINER);
   }
   if (req.method !== 'POST') { res.writeHead(405, { Allow: isApproval ? 'GET, POST' : (mode === 'demo' ? 'GET, POST' : 'POST') }); return res.end(); }
-  let body = '';
+  const chunks = [];
   let size = 0;
   req.on('data', (c) => {
     size += c.length;
     if (size > MAX_BODY) { res.writeHead(413); res.end(); req.destroy(); return; }
-    body += c;
+    chunks.push(c);
   });
   req.on('end', async () => {
     if (res.writableEnded) return;
+    // Do not decode each Buffer separately: a multi-byte character may straddle
+    // TCP chunks. Reject bad UTF-8 instead of storing altered user text.
+    let body;
+    try { body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)); }
+    catch {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify(isApproval ? { ok: false, error: 'Invalid UTF-8' } : rpcError(null, -32700, 'Invalid UTF-8')));
+    }
     if (isApproval) {
       try {
         const out = await approvalCall(body);
@@ -288,6 +319,10 @@ const server = http.createServer((req, res) => {
     try {
       const incoming = JSON.parse(body);
       const list = Array.isArray(incoming) ? incoming : [incoming];
+      if (!list.length || list.length > MAX_BATCH) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify(rpcError(null, -32600, !list.length ? 'Empty batch' : 'Batch exceeds ' + MAX_BATCH + ' requests')));
+      }
       const replies = (await Promise.all(list.map((m) => handle(m, mode, req)))).filter(Boolean);
       if (!replies.length) { res.writeHead(202); return res.end(); }
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });

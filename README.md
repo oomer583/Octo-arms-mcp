@@ -1,7 +1,7 @@
 # 🐙 Octo-Arms
 
 [![CI](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/oomer583/octo-arms-mcp/actions/workflows/test.yml)
-![tests](https://img.shields.io/badge/tests-106%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-130%20passing-brightgreen)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 ![node](https://img.shields.io/badge/node-%E2%89%A518.15-339933?logo=nodedotjs&logoColor=white)
 ![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
@@ -14,7 +14,7 @@
 - 📦 **No dependencies.** Plain Node.js (18.15 or newer), no `npm install`.
 - 🔒 **Safe by default.** Listens on `127.0.0.1`, requires a long secret, gates anything that changes the real world behind human approval, and refuses to store anything that looks like a password or API key.
 
-> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 106 tests (`npm test`).
+> 🌱 Status: early (v0.3). It started as a private assistant used every day and was cleaned up for sharing. Covered by 130 tests (`npm test`).
 
 ## 🎬 Demo video
 
@@ -23,6 +23,12 @@
 Click the image to watch on YouTube (2:53). The opening is an original animation; the middle is a recorded terminal session in which a scripted test client talks to the server over MCP (the approval step there is scripted for the demo); the final part (propose, review, approve) uses real output captured from the server. Secrets and approval links are hidden on purpose.
 
 <sub>Film made with OpenAI Codex, directed by GamerzArtist. Narration: Kokoro TTS (voice af_heart, by hexgrad). Music: an original composition synthesized in Python. Final section and editing: Claude (Anthropic).</sub>
+
+## Verify the workflow locally
+
+Run `node scripts/genhacks-proof.js` for a no-network, credential-free walkthrough: retrieve linked evidence, preserve distinct Assamese titles, diagnose contradictory examples, deny an installation, then approve a **fresh** proposal and execute it on new input. The assertions call the actual handlers; no hosted service or model is required. See [the walkthrough and its limits](docs/genhacks-proof.md).
+
+This proposed quality pass builds on Ömer’s existing graph memory, recipes, approval gate, and sandbox. The new improvements are narrower: consistent multilingual search, conflict diagnosis for recipes, timestamped approval receipts, accurate recent-log evidence, and bounded UTF-8-safe HTTP requests. AI-assisted contributions are credited separately below.
 
 ## 🚀 Quick start
 
@@ -79,7 +85,7 @@ You should see `Octo-Arms ready on 127.0.0.1:3333 with 22 tools`. The setup prin
 
 Memory node types: `event`, `project`, `decision`, `idea`, `person`, `note`. A title is up to 120 characters and a summary up to 1500; longer notes should be split into linked nodes.
 
-`diagnose_error`/`diagnose_log` don't contain a model: they look the error up in [`knowledge/known-errors.json`](knowledge/known-errors.json), check a few allow-listed tool versions against the documented minimum, and return redacted evidence (secrets, user names, IPs, e-mails stripped) for the assistant to reason from - or say plainly that nothing matched. `diagnose_log` only reads `.log`/`.txt`/`.out`/`.err` files inside folders listed in `OCTO_ARMS_LOG_DIRS`; anything outside those folders, or a symlink pointing out of them, is refused.
+`diagnose_error`/`diagnose_log` don't contain a model: they look the error up in [`knowledge/known-errors.json`](knowledge/known-errors.json), check a few allow-listed tool versions against the documented minimum, and return redacted evidence (recognized credential, username/path, IP and email patterns; check before sharing) for the assistant to reason from - or say plainly that nothing matched. Both diagnostic tools examine the most recent complete lines (up to 20,000 characters), with numbered trigger evidence and explicit truncation metadata. `diagnose_log` only reads `.log`/`.txt`/`.out`/`.err` files inside folders listed in `OCTO_ARMS_LOG_DIRS`; anything outside those folders, or a symlink pointing out of them, is refused.
 
 `toolbox_update`/`toolbox_rollback` manage programs under `<OCTO_ARMS_HOME>/tools` (default `~/.octo-arms/tools`) by full path, never touching your system installation or PATH - today, Deno. Updates download the official GitHub release (host allow-list checked on every redirect), verify the published sha256, and run the new binary to confirm its version before switching; the previous version is kept for rollback.
 
@@ -113,7 +119,7 @@ curl -X POST http://127.0.0.1:3333/approve/<OCTO_ARMS_APPROVE_SECRET> -d '{"acti
 curl -X POST http://127.0.0.1:3333/approve/<OCTO_ARMS_APPROVE_SECRET> -d '{"action":"deny","id":"<id>"}'
 ```
 
-Each approval is single use, expires after 10 minutes (`OCTO_ARMS_APPROVAL_TTL_MIN`), and runs exactly the arguments that were proposed. If `OCTO_ARMS_APPROVE_SECRET` is missing, or equal to `OCTO_ARMS_SECRET`, gated tools refuse to run. To gate your own arm, call `gate.propose(name, args, run)` from `lib/gate.js`.
+Each approval is single use, expires after 10 minutes (`OCTO_ARMS_APPROVAL_TTL_MIN`), and runs exactly the arguments that were proposed. `approval_status` distinguishes `pending` from `running`, reports the review deadline and action timestamps, and never treats an unknown receipt as success. If `OCTO_ARMS_APPROVE_SECRET` is missing, or equal to `OCTO_ARMS_SECRET`, gated tools refuse to run. To gate your own arm, call `gate.propose(name, args, run)` from `lib/gate.js`.
 
 **Approving from your phone.** Typing `curl` every time is fine from a terminal, not from a phone. The moment anything is proposed, Octo-Arms pushes through whichever of these you've configured - any combination:
 
@@ -155,4 +161,4 @@ It's scoped server-side to exactly `feature_propose`, `feature_list` and `approv
 npm test
 ```
 
-Built with help from Claude (Anthropic) for code review, hardening and documentation. Zero third-party libraries or services are used at runtime. MIT, see [LICENSE](LICENSE).
+Built with help from Claude (Anthropic) for code review, hardening and documentation. The GenHacks quality-pass contribution was directed by GamerzArtist with OpenAI GPT-6.2 Astra Ultra coding and review assistance; it does not replace or claim the original work. The local core has zero third-party package dependencies; remote mirrors and delivery services are optional. MIT, see [LICENSE](LICENSE).
